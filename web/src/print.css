@@ -1,0 +1,21 @@
+/* PDF로 저장(인쇄): 화면 장식과 버튼을 빼고 A4 한 장에 기획서만 남긴다. */
+.print-url { display: none; }
+
+@media print {
+  @page { size: A4; margin: 14mm 16mm; }
+
+  html, body { background: #fff !important; }
+  body { background-image: none !important; font-size: 10pt; line-height: 1.5; color: #000; }
+
+  .flow-header, .no-print { display: none !important; }
+  .page { max-width: none; margin: 0; padding: 0; }
+
+  .brief h1 { font-size: 18pt; margin-bottom: 6mm; }
+  .brief h2 { font-size: 11pt; }
+  .brief-sheet > div, .evidence { break-inside: avoid; }
+  .brief-sheet dd, .brief-sheet dt { max-width: none; }
+  .competitors li { border-left-color: #999; }
+  .competitors a { color: #000; text-decoration: none; }
+  .print-url { display: inline; font-size: 8pt; color: #444; word-break: break-all; }
+  .validation { border-color: #000; }
+}

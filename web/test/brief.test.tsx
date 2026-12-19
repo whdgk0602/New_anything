@@ -1,0 +1,143 @@
+import { screen } from '@testing-library/react';
+import type { Brief, ProjectView } from '@idea/shared';
+import * as api from '../src/api';
+import { ApiFailure } from '../src/api';
+import { emptyProjectView, renderAt } from './utils';
+
+vi.mock('../src/api', async importOriginal => {
+  const actual = await importOriginal<typeof import('../src/api')>();
+  return { ...actual, getProject: vi.fn(), saveBrief: vi.fn(), generateBrief: vi.fn() };
+});
+
+const brief = (over: Partial<Brief> = {}): Brief => ({
+  title: '동아리 회비 정산',
+  problem: '총무가 회비를 손으로 정리한다.',
+  target: '대학 동아리 총무',
+  differentiation: '동아리 단위 정산에 특화',
+  scope: ['회비 요청', '납부 확인'],
+  schedule: [{ week: 1, task: '화면 설계' }, { week: 2, task: '서버 개발' }],
+  evidence: { competitors: [{ name: '모임통장', url: 'https://m.com', summary: '모임 회비' }], validationStatus: 'not_conducted' },
+  ...over,
+});
+
+const viewWithBrief = (b: Brief | null = brief(), over: Partial<ProjectView> = {}): ProjectView => ({
+  ...emptyProjectView, step: 'brief', finalCandidateId: 'c1', brief: b, ...over,
+});
+
+describe('기획서', () => {
+  test('한 장 기획서의 모든 항목과 검증 미실시 문구를 보여준다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+    renderAt('/p/x/brief');
+    expect(await screen.findByRole('heading', { name: '동아리 회비 정산' })).toBeInTheDocument();
+    expect(screen.getByText('총무가 회비를 손으로 정리한다.')).toBeInTheDocument();
+    expect(screen.getByText('대학 동아리 총무')).toBeInTheDocument();
+    expect(screen.getByText('동아리 단위 정산에 특화')).toBeInTheDocument();
+    expect(screen.getByText('납부 확인')).toBeInTheDocument();
+    expect(screen.getByText('2주차')).toBeInTheDocument();
+    expect(screen.getByText('서버 개발')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '모임통장' })).toHaveAttribute('href', 'https://m.com');
+    expect(screen.getByText('실제 사용자 검증: 미실시')).toBeInTheDocument();
+  });
+
+  test('근거에 비슷한 서비스가 없으면 안내 문구', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief(brief({ evidence: { competitors: [], validationStatus: 'not_conducted' } })));
+    renderAt('/p/x/brief');
+    expect(await screen.findByText('비슷한 서비스를 찾지 못했어요')).toBeInTheDocument();
+  });
+
+  test('수정 후 저장하면 근거 없이 보내고 저장된 내용을 보여준다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+    vi.mocked(api.saveBrief).mockImplementation(async (_id, body) => viewWithBrief(brief(body)));
+    const { user } = renderAt('/p/x/brief');
+    await user.click(await screen.findByRole('button', { name: '수정' }));
+    const problem = screen.getByRole('textbox', { name: '문제' });
+    await user.clear(problem);
+    await user.type(problem, '새 문제');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(api.saveBrief).toHaveBeenCalledWith('x', {
+      problem: '새 문제',
+      target: '대학 동아리 총무',
+      differentiation: '동아리 단위 정산에 특화',
+      scope: ['회비 요청', '납부 확인'],
+      schedule: [{ week: 1, task: '화면 설계' }, { week: 2, task: '서버 개발' }],
+    });
+    expect(vi.mocked(api.saveBrief).mock.calls[0][1]).not.toHaveProperty('evidence');
+    expect(await screen.findByText('새 문제')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '문제' })).not.toBeInTheDocument();
+  });
+
+  test('범위와 일정은 줄 단위로 고친다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+    vi.mocked(api.saveBrief).mockImplementation(async (_id, body) => viewWithBrief(brief(body)));
+    const { user } = renderAt('/p/x/brief');
+    await user.click(await screen.findByRole('button', { name: '수정' }));
+    const scope = screen.getByRole('textbox', { name: '만들 기능 (한 줄에 하나)' });
+    await user.clear(scope);
+    await user.type(scope, '  알림 {enter}{enter}통계');
+    const schedule = screen.getByRole('textbox', { name: '일정 (한 줄에 "주차: 할 일")' });
+    await user.clear(schedule);
+    await user.type(schedule, '1주차: 기획{enter}3: 배포');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(api.saveBrief).toHaveBeenCalledWith('x', expect.objectContaining({
+      scope: ['알림', '통계'],
+      schedule: [{ week: 1, task: '기획' }, { week: 3, task: '배포' }],
+    }));
+  });
+
+  test('일정 줄 형식이 틀리면 저장하지 않고 안내한다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+    const { user } = renderAt('/p/x/brief');
+    await user.click(await screen.findByRole('button', { name: '수정' }));
+    const schedule = screen.getByRole('textbox', { name: '일정 (한 줄에 "주차: 할 일")' });
+    await user.clear(schedule);
+    await user.type(schedule, '언젠가 배포');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByText('일정은 한 줄에 "1주차: 할 일"처럼 적어 주세요.')).toBeInTheDocument();
+    expect(api.saveBrief).not.toHaveBeenCalled();
+  });
+
+  test('저장이 실패하면 서버 문구를 보여주고 수정 중인 내용을 유지한다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+    vi.mocked(api.saveBrief).mockRejectedValue(new ApiFailure(400, 'INVALID_BRIEF', '만들 기능은 7개 이내로 적어 주세요.'));
+    const { user } = renderAt('/p/x/brief');
+    await user.click(await screen.findByRole('button', { name: '수정' }));
+    await user.type(screen.getByRole('textbox', { name: '타깃' }), ' 추가');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(await screen.findByText('만들 기능은 7개 이내로 적어 주세요.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: '타깃' })).toHaveValue('대학 동아리 총무 추가');
+  });
+
+  test('취소하면 고치기 전 내용으로 돌아간다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+    const { user } = renderAt('/p/x/brief');
+    await user.click(await screen.findByRole('button', { name: '수정' }));
+    await user.type(screen.getByRole('textbox', { name: '타깃' }), ' 추가');
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    expect(screen.getByText('대학 동아리 총무')).toBeInTheDocument();
+    expect(api.saveBrief).not.toHaveBeenCalled();
+  });
+
+  test('PDF로 저장은 인쇄 창을 연다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const { user } = renderAt('/p/x/brief');
+    await user.click(await screen.findByRole('button', { name: 'PDF로 저장' }));
+    expect(print).toHaveBeenCalled();
+    print.mockRestore();
+  });
+
+  test('최종 선택은 했지만 기획서가 없으면 만들기 버튼을 보여준다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief(null));
+    vi.mocked(api.generateBrief).mockResolvedValue(viewWithBrief());
+    const { user } = renderAt('/p/x/brief');
+    await user.click(await screen.findByRole('button', { name: '기획서 만들기' }));
+    expect(api.generateBrief).toHaveBeenCalledWith('x');
+    expect(await screen.findByRole('heading', { name: '동아리 회비 정산' })).toBeInTheDocument();
+  });
+
+  test('최종 선택 전이면 점수 화면으로 안내한다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief(null, { finalCandidateId: null }));
+    renderAt('/p/x/brief');
+    expect(await screen.findByRole('link', { name: '점수 매기러 가기' })).toHaveAttribute('href', '/p/x/scoring');
+  });
+});
