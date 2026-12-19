@@ -7,6 +7,7 @@ import { ApiError } from '../errors';
 import type { LlmClient } from '../llm/client';
 import type { SearchProvider } from '../search/client';
 import { generateCandidates, profileSchema } from '../flow/candidates';
+import { researchCandidate } from '../flow/research';
 
 export type Deps = { db: Database.Database; llm: LlmClient; search: SearchProvider };
 
@@ -22,7 +23,7 @@ function parseBody<T>(schema: z.ZodType<T>, body: unknown, code: string): T {
 const interestedSchema = z.object({ interested: z.boolean({ message: '관심 표시 값이 올바르지 않아요.' }) });
 
 export function projectRoutes(deps: Deps): Router {
-  const { db, llm } = deps;
+  const { db, llm, search } = deps;
   const router = Router();
 
   const view = (req: Request, id: string): ProjectView => {
@@ -65,6 +66,21 @@ export function projectRoutes(deps: Deps): Router {
     const { interested } = parseBody(interestedSchema, req.body, 'INVALID_BODY');
     updateCandidate(db, String(req.params.candidateId), { interested });
     res.json(view(req, owner.projectId));
+  });
+
+  router.post('/projects/:id/research', async (req, res) => {
+    const project = loadProject(req);
+    const interested = project.candidates.filter(c => c.interested);
+    if (interested.length < 3 || interested.length > 5) {
+      throw new ApiError(400, 'SELECT_3_TO_5', '관심 있는 후보를 3~5개 골라 주세요.');
+    }
+    // 한 후보씩 조사하고 바로 저장한다. 중간에 실패해도 앞선 결과는 남고, 다시 누르면 남은 후보만 조사한다.
+    for (const candidate of interested.filter(c => c.research === null)) {
+      const research = await researchCandidate(candidate, { llm, search });
+      updateCandidate(db, candidate.id, { research });
+    }
+    updateProject(db, project.id, { step: 'research' });
+    res.json(view(req, project.id));
   });
 
   return router;
