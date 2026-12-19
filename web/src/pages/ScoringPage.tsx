@@ -1,0 +1,192 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { CRITERIA, type Candidate, type CriterionKey, type CriterionScores, type ProjectView, type Weights } from '@idea/shared';
+import { chooseFinal, generateBrief, getProject, saveScores, type Ranking } from '../api';
+import { ErrorBox } from '../components/ErrorBox';
+
+/** 아직 고르지 않은 칸은 0. 서버로 보낼 때는 1~5만 남는다. */
+type Draft = Record<string, Record<CriterionKey, number>>;
+
+const EMPTY_ROW: Record<CriterionKey, number> = { feasibility: 0, differentiation: 0, interest: 0 };
+
+function draftFrom(candidates: Candidate[]): Draft {
+  return Object.fromEntries(candidates.map(c => [c.id, c.scores ? { ...c.scores } : { ...EMPTY_ROW }]));
+}
+
+export function ScoringPage() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const [view, setView] = useState<ProjectView | null>(null);
+  const [weights, setWeights] = useState<Weights | null>(null);
+  const [draft, setDraft] = useState<Draft>({});
+  const [ranking, setRanking] = useState<Ranking | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState<null | 'rank' | string>(null);
+
+  const load = () => {
+    setLoadError(null);
+    getProject(id)
+      .then(p => {
+        setView(p);
+        setWeights(p.weights);
+        setDraft(draftFrom(p.candidates.filter(c => c.interested)));
+      })
+      .catch(setLoadError);
+  };
+  useEffect(load, [id]);
+
+  if (loadError) return <ErrorBox error={loadError} onRetry={load} />;
+  if (!view || !weights) return <p className="hint">불러오는 중…</p>;
+
+  const rows = view.candidates.filter(c => c.interested);
+  if (rows.length === 0 || rows.some(c => c.research === null)) {
+    return (
+      <section className="scoring">
+        <h1>점수 매기기</h1>
+        <p>
+          먼저 관심 후보의 비슷한 서비스를 찾아 주세요. <Link to={`/p/${id}/candidates`}>후보 고르러 가기</Link>
+        </p>
+      </section>
+    );
+  }
+
+  const complete = rows.every(c => CRITERIA.every(k => draft[c.id]?.[k.key] >= 1));
+  const byId = new Map(view.candidates.map(c => [c.id, c]));
+
+  const setScore = (cid: string, key: CriterionKey, value: number) => {
+    setDraft(d => ({ ...d, [cid]: { ...d[cid], [key]: value } }));
+    setRanking(null); // 점수가 바뀌면 이전 순위는 근거가 다르다
+  };
+  const setWeight = (key: CriterionKey, value: number) => {
+    setWeights(w => (w ? { ...w, [key]: value } : w));
+    setRanking(null);
+  };
+
+  async function rank() {
+    setBusy('rank');
+    setError(null);
+    try {
+      const scores = Object.fromEntries(rows.map(c => [c.id, draft[c.id] as CriterionScores]));
+      const { ranking: r, ...next } = await saveScores(id, { weights: weights!, scores });
+      setView(next);
+      setRanking(r);
+    } catch (err) {
+      setError(err);
+    }
+    setBusy(null);
+  }
+
+  async function pick(candidateId: string) {
+    setBusy(candidateId);
+    setError(null);
+    try {
+      await chooseFinal(id, candidateId);
+      await generateBrief(id);
+      navigate(`/p/${id}/brief`);
+    } catch (err) {
+      setError(err);
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="scoring">
+      <h1>점수 매기기</h1>
+      <p className="hint">나에게 중요한 기준일수록 가중치를 높이고, 후보마다 1~5점을 매겨 주세요.</p>
+
+      <fieldset className="weights">
+        <legend>기준별 가중치</legend>
+        {CRITERIA.map(k => (
+          <label key={k.key} className="weight">
+            <span>{k.label}</span>
+            <input
+              type="range"
+              min={0}
+              max={5}
+              step={1}
+              aria-label={`${k.label} 가중치`}
+              value={weights[k.key]}
+              disabled={busy !== null}
+              onChange={e => setWeight(k.key, Number(e.target.value))}
+            />
+            <output>{weights[k.key]}</output>
+          </label>
+        ))}
+      </fieldset>
+
+      <div className="table-wrap">
+        <table className="score-table">
+          <thead>
+            <tr>
+              <th scope="col">후보</th>
+              {CRITERIA.map(k => (
+                <th key={k.key} scope="col">
+                  {k.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(c => (
+              <tr key={c.id}>
+                <th scope="row">{c.title}</th>
+                {CRITERIA.map(k => (
+                  <td key={k.key}>
+                    <select
+                      aria-label={`${c.title} ${k.label}`}
+                      value={String(draft[c.id]?.[k.key] ?? 0)}
+                      disabled={busy !== null}
+                      onChange={e => setScore(c.id, k.key, Number(e.target.value))}
+                    >
+                      <option value="0">-</option>
+                      {[1, 2, 3, 4, 5].map(n => (
+                        <option key={n} value={String(n)}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                    {k.key === 'differentiation' && (
+                      <span className="ref">비슷한 서비스 {c.research!.competitors.length}개</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="actions">
+        <button type="button" className="btn-primary" disabled={!complete || busy !== null} onClick={rank}>
+          순위 보기
+        </button>
+        {!complete && <p className="count">모든 칸에 점수를 매기면 순위를 볼 수 있어요.</p>}
+      </div>
+
+      {ranking && (
+        <ol className="ranking" aria-label="순위">
+          {ranking.map(r => {
+            const c = byId.get(r.id);
+            if (!c) return null;
+            return (
+              <li key={r.id} className={c.shortlisted ? 'rank top' : 'rank'}>
+                <span className="rank-title">{c.title}</span>
+                <span className="rank-total">{r.total}점</span>
+                {c.shortlisted && <span className="badge">상위 후보</span>}
+                {c.shortlisted && (
+                  <button type="button" className="btn-plain" disabled={busy !== null} onClick={() => pick(c.id)}>
+                    이 아이디어로 정하기
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {busy !== null && busy !== 'rank' && <p className="hint" aria-live="polite">기획서 초안을 쓰고 있어요…</p>}
+      <ErrorBox error={error} />
+    </section>
+  );
+}

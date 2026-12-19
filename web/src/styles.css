@@ -225,3 +225,22 @@ a.btn-primary { display: inline-block; text-decoration: none; color: var(--ink);
 @media (prefers-reduced-motion: reduce) {
   .candidate-title mark { transition: none; }
 }
+
+/* 점수 매기기 */
+.weights { display: grid; gap: 0.5em; }
+.weight { display: grid; grid-template-columns: 7em 1fr 1.5em; align-items: center; gap: 0.75em; max-width: 28em; }
+.weight input[type='range'] { padding: 0; border: 0; background: transparent; accent-color: var(--ink); }
+.weight output { font-variant-numeric: tabular-nums; text-align: right; font-weight: 600; }
+.table-wrap { overflow-x: auto; margin-bottom: var(--grid-size); }
+.score-table { border-collapse: collapse; min-width: 100%; }
+.score-table th, .score-table td { text-align: left; padding: 0.5em 0.75em 0.5em 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+.score-table thead th { font-size: var(--step--1); color: var(--pencil); font-weight: 500; }
+.score-table tbody th { font-family: var(--serif); font-weight: 700; min-width: 8em; }
+.score-table select { width: auto; min-width: 4em; }
+.score-table .ref { display: block; font-size: var(--step--1); color: var(--pencil); margin-top: 0.25em; }
+.ranking { margin: var(--grid-size) 0; padding-left: 1.5em; }
+.rank { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 0.9em; padding: 0.6em 0; border-bottom: 1px solid var(--grid); }
+.rank-title { font-family: var(--serif); font-weight: 700; }
+.rank.top .rank-title { background: linear-gradient(transparent 35%, var(--highlighter) 35%, var(--highlighter) 90%, transparent 90%); }
+.rank-total { font-variant-numeric: tabular-nums; color: var(--pencil); }
+.badge { font-size: var(--step--1); border: 1px solid var(--ink); border-radius: 999px; padding: 0.05em 0.6em; }
