@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import * as api from '../src/api';
 import { ApiFailure } from '../src/api';
 import { emptyProjectView, renderAt } from './utils';
@@ -71,5 +71,5 @@ test('시작하기를 누르면 새 기록을 만들고 질문 화면으로 간�
   const { user } = renderAt('/');
   await user.click(screen.getByRole('button', { name: '시작하기' }));
   expect(await screen.findByLabelText(Q1)).toBeInTheDocument();
-  expect(api.getProject).toHaveBeenCalledWith('new1');
+  await waitFor(() => expect(api.getProject).toHaveBeenCalledWith('new1'));
 });
