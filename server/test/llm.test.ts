@@ -1,0 +1,89 @@
+import { z } from 'zod';
+import { createOpenRouterClient } from '../src/llm/client';
+import { LlmUnavailableError } from '../src/errors';
+
+type Fake = { status: number; body: unknown } | Error | 'hang';
+type Call = { url: string; body: string; headers: Record<string, string> };
+
+function mockFetch(...responses: Fake[]) {
+  const calls: Call[] = [];
+  const f = (async (url: string, init: RequestInit) => {
+    calls.push({ url, body: String(init.body), headers: init.headers as Record<string, string> });
+    const next = responses.shift();
+    if (!next) throw new Error('no more responses');
+    if (next instanceof Error) throw next;
+    if (next === 'hang') {
+      return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+    }
+    return new Response(JSON.stringify(next.body), { status: next.status });
+  }) as unknown as typeof fetch & { calls: Call[] };
+  f.calls = calls;
+  return f;
+}
+const ok = (content: string) => ({ status: 200, body: { choices: [{ message: { content } }] } });
+const models = (f: { calls: Call[] }) => f.calls.map(x => JSON.parse(x.body).model);
+
+const schema = z.object({ n: z.number() });
+const ask = { system: 's', user: 'u', schema };
+
+test('정상 응답을 schema로 파싱하고 OpenRouter 형식으로 요청한다', async () => {
+  const f = mockFetch(ok('{"n":1}'));
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a'], fetchFn: f });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 1 });
+  expect(f.calls[0].url).toBe('https://openrouter.ai/api/v1/chat/completions');
+  expect(f.calls[0].headers.Authorization).toBe('Bearer k');
+  const body = JSON.parse(f.calls[0].body);
+  expect(body.model).toBe('a');
+  expect(body.messages).toEqual([{ role: 'system', content: 's' }, { role: 'user', content: 'u' }]);
+  expect(body.response_format).toEqual({ type: 'json_object' });
+});
+
+test('코드 펜스를 벗긴다', async () => {
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a'], fetchFn: mockFetch(ok('```json\n{"n":2}\n```')) });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 2 });
+});
+
+test('429면 다음 모델로 넘어간다', async () => {
+  const f = mockFetch({ status: 429, body: {} }, ok('{"n":3}'));
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 3 });
+  expect(models(f)).toEqual(['a', 'b']);
+});
+
+test('네트워크 오류면 다음 모델로 넘어간다', async () => {
+  const f = mockFetch(new TypeError('fetch failed'), ok('{"n":5}'));
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 5 });
+  expect(models(f)).toEqual(['a', 'b']);
+});
+
+test('응답이 시간 안에 오지 않으면 다음 모델로 넘어간다', async () => {
+  const f = mockFetch('hang', ok('{"n":6}'));
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f, timeoutMs: 20 });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 6 });
+  expect(models(f)).toEqual(['a', 'b']);
+});
+
+test('깨진 JSON이면 같은 모델로 1번 재시도한다', async () => {
+  const f = mockFetch(ok('not json'), ok('{"n":4}'));
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 4 });
+  expect(models(f)).toEqual(['a', 'a']);
+});
+
+test('schema가 두 번 틀리면 다음 모델로 넘어간다', async () => {
+  const f = mockFetch(ok('{"n":"x"}'), ok('{"m":1}'), ok('{"n":7}'));
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 7 });
+  expect(models(f)).toEqual(['a', 'a', 'b']);
+});
+
+test('모든 모델이 실패하면 LlmUnavailableError', async () => {
+  const f = mockFetch({ status: 429, body: {} }, { status: 503, body: {} });
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f });
+  await expect(c.completeJson(ask)).rejects.toBeInstanceOf(LlmUnavailableError);
+});
+
+test('모델 목록이 비어 있으면 생성할 때 오류', () => {
+  expect(() => createOpenRouterClient({ apiKey: 'k', models: [] })).toThrow('OPENROUTER_MODELS is empty');
+});
