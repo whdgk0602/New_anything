@@ -35,8 +35,15 @@ export function fakeSearch(map: Record<string, SearchResult[]>): SearchProvider 
   };
 }
 
+// 테스트마다 연 DB를 기록해 두었다가 테스트가 끝나면 닫는다.
+const openDbs: ReturnType<typeof openDb>[] = [];
+afterEach(() => {
+  while (openDbs.length) openDbs.pop()!.close();
+});
+
 export function testApp(opts: { llm?: unknown[]; search?: Record<string, SearchResult[]> } = {}) {
   const db = openDb(':memory:');
+  openDbs.push(db);
   const llm = fakeLlm(opts.llm ?? []);
   const search = fakeSearch(opts.search ?? {});
   const app = createApp({ db, llm, search });

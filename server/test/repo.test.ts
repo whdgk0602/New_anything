@@ -1,7 +1,9 @@
-import { openDb } from '../src/db/db';
+import { inTransaction, openDb } from '../src/db/db';
 import { createSession, createProject, getProject, replaceCandidates, updateCandidate, getCandidateOwner, sessionExists } from '../src/db/repo';
 
-const db = () => openDb(':memory:');
+const dbs: ReturnType<typeof openDb>[] = [];
+const db = () => { const d = openDb(':memory:'); dbs.push(d); return d; };
+afterEach(() => { while (dbs.length) dbs.pop()!.close(); });
 
 test('createProject는 기본 가중치와 profile 단계로 시작한다', () => {
   const d = db(); const sid = createSession(d);
@@ -45,4 +47,31 @@ test('sessionExists', () => {
   const d = db(); const sid = createSession(d);
   expect(sessionExists(d, sid)).toBe(true);
   expect(sessionExists(d, 'nope')).toBe(false);
+});
+
+describe('inTransaction', () => {
+  test('안에서 오류가 나면 변경을 모두 되돌린다', () => {
+    const d = db(); const sid = createSession(d); const p = createProject(d, sid);
+    expect(() => inTransaction(d, () => {
+      replaceCandidates(d, p.id, [{ title: 'A', problem: 'p', target: 't' }]);
+      throw new Error('boom');
+    })).toThrow('boom');
+    expect(getProject(d, p.id, sid)!.candidates).toEqual([]);
+  });
+
+  test('안쪽 트랜잭션이 성공하고 바깥이 실패하면 전부 되돌린다', () => {
+    const d = db(); const sid = createSession(d); const p = createProject(d, sid);
+    expect(() => inTransaction(d, () => {
+      inTransaction(d, () => replaceCandidates(d, p.id, [{ title: 'A', problem: 'p', target: 't' }]));
+      throw new Error('outer');
+    })).toThrow('outer');
+    expect(getProject(d, p.id, sid)!.candidates).toEqual([]);
+  });
+
+  test('성공하면 반영하고 결과를 돌려준다', () => {
+    const d = db(); const sid = createSession(d); const p = createProject(d, sid);
+    const out = inTransaction(d, () => replaceCandidates(d, p.id, [{ title: 'A', problem: 'p', target: 't' }]));
+    expect(out).toHaveLength(1);
+    expect(getProject(d, p.id, sid)!.candidates).toHaveLength(1);
+  });
 });

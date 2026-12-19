@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { LlmUnavailableError } from '../errors';
+import { fetchWithTimeout } from '../http';
 
 export interface LlmClient {
   completeJson<T>(o: { system: string; user: string; schema: z.ZodType<T> }): Promise<T>;
@@ -30,7 +31,7 @@ export function createOpenRouterClient(o: {
   async function attempt<T>(model: string, system: string, user: string, schema: z.ZodType<T>): Promise<Attempt<T>> {
     let res: Response;
     try {
-      res = await fetchFn(ENDPOINT, {
+      res = await fetchWithTimeout(fetchFn, ENDPOINT, {
         method: 'POST',
         headers: { Authorization: `Bearer ${o.apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -41,8 +42,7 @@ export function createOpenRouterClient(o: {
           ],
           response_format: { type: 'json_object' },
         }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      }, timeoutMs);
     } catch {
       return { ok: false, retrySameModel: false }; // 네트워크 오류, 시간 초과
     }

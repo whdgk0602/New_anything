@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { DB } from './db/db';
 import type { RequestHandler } from 'express';
 import { createSession, sessionExists } from './db/repo';
 
@@ -12,7 +12,7 @@ declare global {
 
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
-export function sessionMiddleware(db: Database.Database): RequestHandler {
+export function sessionMiddleware(db: DB): RequestHandler {
   return (req, res, next) => {
     const sid: unknown = req.cookies?.sid;
     if (typeof sid === 'string' && sessionExists(db, sid)) {

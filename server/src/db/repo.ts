@@ -1,8 +1,10 @@
-import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_WEIGHTS, type Candidate, type Project, type ProjectView } from '@idea/shared';
 
-type DB = Database.Database;
+import { inTransaction, type DB } from './db';
+import type { SQLInputValue } from 'node:sqlite';
+
+type SQLValue = SQLInputValue;
 type CandidateDraft = { title: string; problem: string; target: string };
 
 const now = () => new Date().toISOString();
@@ -95,17 +97,17 @@ export function updateProject(
   }
   sets.push('updated_at = ?');
   values.push(now(), id);
-  db.prepare(`UPDATE projects SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+  db.prepare(`UPDATE projects SET ${sets.join(', ')} WHERE id = ?`).run(...(values as SQLValue[]));
 }
 
 export function replaceCandidates(db: DB, projectId: string, drafts: CandidateDraft[]): Candidate[] {
   const insert = db.prepare(
     'INSERT INTO candidates (id, project_id, position, title, problem, target) VALUES (?, ?, ?, ?, ?, ?)',
   );
-  db.transaction(() => {
+  inTransaction(db, () => {
     db.prepare('DELETE FROM candidates WHERE project_id = ?').run(projectId);
     drafts.forEach((d, i) => insert.run(randomUUID(), projectId, i, d.title, d.problem, d.target));
-  })();
+  });
   return (db.prepare('SELECT * FROM candidates WHERE project_id = ? ORDER BY position').all(projectId) as CandidateRow[]).map(toCandidate);
 }
 
@@ -122,12 +124,12 @@ export function updateCandidate(
   if ('research' in patch) { sets.push('research_json = ?'); values.push(json(patch.research)); }
   if (sets.length === 0) return;
   values.push(id);
-  db.prepare(`UPDATE candidates SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+  db.prepare(`UPDATE candidates SET ${sets.join(', ')} WHERE id = ?`).run(...(values as SQLValue[]));
 }
 
 export function getCandidateOwner(db: DB, candidateId: string): { projectId: string; sessionId: string } | null {
   const row = db
     .prepare('SELECT c.project_id AS projectId, p.session_id AS sessionId FROM candidates c JOIN projects p ON p.id = c.project_id WHERE c.id = ?')
     .get(candidateId) as { projectId: string; sessionId: string } | undefined;
-  return row ?? null;
+  return row ? { projectId: row.projectId, sessionId: row.sessionId } : null;
 }

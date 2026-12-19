@@ -1,16 +1,16 @@
 import { Router, type Request } from 'express';
-import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { COPY, type ProjectView } from '@idea/shared';
 import { createProject, getCandidateOwner, getProject, replaceCandidates, updateCandidate, updateProject } from '../db/repo';
 import { ApiError } from '../errors';
+import { inTransaction, type DB } from '../db/db';
 import type { LlmClient } from '../llm/client';
 import type { SearchProvider } from '../search/client';
 import { generateCandidates, profileSchema } from '../flow/candidates';
 import { researchCandidate } from '../flow/research';
 import { pickShortlist, rankCandidates, scoresBodySchema } from '../flow/scoring';
 
-export type Deps = { db: Database.Database; llm: LlmClient; search: SearchProvider };
+export type Deps = { db: DB; llm: LlmClient; search: SearchProvider };
 
 const notFound = () => new ApiError(404, 'PROJECT_NOT_FOUND', COPY.projectNotFound);
 
@@ -56,10 +56,10 @@ export function projectRoutes(deps: Deps): Router {
     const project = loadProject(req);
     if (!project.profile) throw new ApiError(400, 'PROFILE_REQUIRED', '먼저 질문에 답해 주세요.');
     const drafts = await generateCandidates(project.profile, llm); // 실패하면 여기서 끝나서 아무것도 바뀌지 않는다
-    db.transaction(() => {
+    inTransaction(db, () => {
       replaceCandidates(db, project.id, drafts);
       updateProject(db, project.id, { step: 'candidates', finalCandidateId: null, brief: null });
-    })();
+    });
     res.json(view(req, project.id));
   });
 
@@ -103,13 +103,13 @@ export function projectRoutes(deps: Deps): Router {
 
     const ranking = rankCandidates(interested.map(c => ({ id: c.id, scores: scores[c.id] })), weights);
     const shortlist = new Set(pickShortlist(ranking));
-    db.transaction(() => {
+    inTransaction(db, () => {
       for (const c of project.candidates) {
         updateCandidate(db, c.id, { scores: ids.has(c.id) ? scores[c.id] : null, shortlisted: shortlist.has(c.id) });
       }
       // 점수가 바뀌면 이전 최종 선택과 기획서는 근거가 달라지므로 비운다.
       updateProject(db, project.id, { weights, step: 'scoring', finalCandidateId: null, brief: null });
-    })();
+    });
     res.json({ ...view(req, project.id), ranking });
   });
 

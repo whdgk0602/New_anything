@@ -1,4 +1,5 @@
 import { ApiError } from '../errors';
+import { fetchWithTimeout } from '../http';
 
 export type SearchResult = { title: string; url: string; snippet: string };
 
@@ -17,12 +18,11 @@ export function createTavilySearch(o: { apiKey: string; fetchFn?: typeof fetch; 
   return {
     async search(query, limit) {
       try {
-        const res = await fetchFn(TAVILY_ENDPOINT, {
+        const res = await fetchWithTimeout(fetchFn, TAVILY_ENDPOINT, {
           method: 'POST',
           headers: { Authorization: `Bearer ${o.apiKey}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ query, max_results: limit }),
-          signal: AbortSignal.timeout(o.timeoutMs ?? DEFAULT_TIMEOUT_MS),
-        });
+        }, o.timeoutMs ?? DEFAULT_TIMEOUT_MS);
         if (!res.ok) throw unavailable();
         const data = (await res.json()) as { results?: { title: string; url: string; content: string }[] };
         return (data.results ?? []).map(r => ({ title: r.title, url: r.url, snippet: r.content }));
