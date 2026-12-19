@@ -8,6 +8,7 @@ import type { LlmClient } from '../llm/client';
 import type { SearchProvider } from '../search/client';
 import { generateCandidates, profileSchema } from '../flow/candidates';
 import { researchCandidate } from '../flow/research';
+import { pickShortlist, rankCandidates, scoresBodySchema } from '../flow/scoring';
 
 export type Deps = { db: Database.Database; llm: LlmClient; search: SearchProvider };
 
@@ -21,6 +22,8 @@ function parseBody<T>(schema: z.ZodType<T>, body: unknown, code: string): T {
 }
 
 const interestedSchema = z.object({ interested: z.boolean({ message: '관심 표시 값이 올바르지 않아요.' }) });
+const finalSchema = z.object({ candidateId: z.string() });
+const INVALID_SCORES = () => new ApiError(400, 'INVALID_SCORES', '모든 후보에 1~5점을 매겨 주세요.');
 
 export function projectRoutes(deps: Deps): Router {
   const { db, llm, search } = deps;
@@ -80,6 +83,42 @@ export function projectRoutes(deps: Deps): Router {
       updateCandidate(db, candidate.id, { research });
     }
     updateProject(db, project.id, { step: 'research' });
+    res.json(view(req, project.id));
+  });
+
+  router.put('/projects/:id/scores', (req, res) => {
+    const project = loadProject(req);
+    const interested = project.candidates.filter(c => c.interested);
+    if (interested.length === 0 || interested.some(c => c.research === null)) {
+      throw new ApiError(400, 'RESEARCH_REQUIRED', '먼저 비슷한 서비스를 찾아 주세요.');
+    }
+    const parsed = scoresBodySchema.safeParse(req.body);
+    if (!parsed.success) throw INVALID_SCORES();
+    const { weights, scores } = parsed.data;
+
+    // 점수를 받은 후보 집합이 관심 후보 집합과 정확히 같아야 한다.
+    const ids = new Set(interested.map(c => c.id));
+    const keys = Object.keys(scores);
+    if (keys.length !== ids.size || keys.some(k => !ids.has(k))) throw INVALID_SCORES();
+
+    const ranking = rankCandidates(interested.map(c => ({ id: c.id, scores: scores[c.id] })), weights);
+    const shortlist = new Set(pickShortlist(ranking));
+    db.transaction(() => {
+      for (const c of project.candidates) {
+        updateCandidate(db, c.id, { scores: ids.has(c.id) ? scores[c.id] : null, shortlisted: shortlist.has(c.id) });
+      }
+      // 점수가 바뀌면 이전 최종 선택과 기획서는 근거가 달라지므로 비운다.
+      updateProject(db, project.id, { weights, step: 'scoring', finalCandidateId: null, brief: null });
+    })();
+    res.json({ ...view(req, project.id), ranking });
+  });
+
+  router.post('/projects/:id/final', (req, res) => {
+    const project = loadProject(req);
+    const { candidateId } = parseBody(finalSchema, req.body, 'INVALID_BODY');
+    const candidate = project.candidates.find(c => c.id === candidateId);
+    if (!candidate?.shortlisted) throw new ApiError(400, 'NOT_SHORTLISTED', '상위 후보 중에서 골라 주세요.');
+    updateProject(db, project.id, { finalCandidateId: candidateId, step: 'brief' });
     res.json(view(req, project.id));
   });
 
