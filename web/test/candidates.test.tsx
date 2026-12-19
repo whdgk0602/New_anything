@@ -1,0 +1,128 @@
+import { screen, within } from '@testing-library/react';
+import type { Candidate, ProjectView, Research } from '@idea/shared';
+import * as api from '../src/api';
+import { ApiFailure } from '../src/api';
+import { emptyProjectView, renderAt } from './utils';
+
+vi.mock('../src/api', async importOriginal => {
+  const actual = await importOriginal<typeof import('../src/api')>();
+  return { ...actual, getProject: vi.fn(), setInterested: vi.fn(), runResearch: vi.fn(), generateCandidates: vi.fn() };
+});
+
+const cand = (n: number, over: Partial<Candidate> = {}): Candidate => ({
+  id: `c${n}`, projectId: 'x', title: `후보${n}`, problem: `문제${n}`, target: `대상${n}`,
+  interested: false, shortlisted: false, scores: null, research: null, ...over,
+});
+
+/** setInterested 목: 서버처럼 상태를 바꾼 프로젝트를 돌려준다. */
+function serverWith(candidates: Candidate[]) {
+  let view: ProjectView = { ...emptyProjectView, step: 'candidates', candidates };
+  vi.mocked(api.getProject).mockImplementation(async () => view);
+  vi.mocked(api.setInterested).mockImplementation(async (cid, interested) => {
+    view = { ...view, candidates: view.candidates.map(c => (c.id === cid ? { ...c, interested } : c)) };
+    return view;
+  });
+}
+
+const six = () => [1, 2, 3, 4, 5, 6].map(n => cand(n));
+
+describe('후보 고르기', () => {
+  test('후보의 제목, 문제, 대상을 보여준다', async () => {
+    serverWith(six());
+    renderAt('/p/x/candidates');
+    expect(await screen.findByText('후보1')).toBeInTheDocument();
+    expect(screen.getByText('문제1')).toBeInTheDocument();
+    expect(screen.getByText('대상1')).toBeInTheDocument();
+  });
+
+  test('3~5개일 때만 찾기 버튼이 켜진다', async () => {
+    serverWith(six());
+    const { user } = renderAt('/p/x/candidates');
+    const button = await screen.findByRole('button', { name: '비슷한 서비스 찾기' });
+    for (const n of [1, 2]) await user.click(screen.getByRole('checkbox', { name: `후보${n}` }));
+    expect(await screen.findByText('2개 선택 (3~5개)')).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: '후보3' }));
+    expect(await screen.findByText('3개 선택 (3~5개)')).toBeInTheDocument();
+    expect(button).toBeEnabled();
+    for (const n of [4, 5, 6]) await user.click(screen.getByRole('checkbox', { name: `후보${n}` }));
+    expect(await screen.findByText('6개 선택 (3~5개)')).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    expect(api.setInterested).toHaveBeenCalledWith('c1', true);
+  });
+
+  test('찾기를 누르면 조사하고 조사 결과 화면으로 간다', async () => {
+    serverWith([1, 2, 3, 4, 5].map(n => cand(n, { interested: n <= 3 })));
+    vi.mocked(api.runResearch).mockResolvedValue({ ...emptyProjectView, candidates: [] });
+    const { user } = renderAt('/p/x/candidates');
+    await user.click(await screen.findByRole('button', { name: '비슷한 서비스 찾기' }));
+    expect(api.runResearch).toHaveBeenCalledWith('x');
+    expect(await screen.findByRole('heading', { name: '비슷한 서비스' })).toBeInTheDocument();
+  });
+
+  test('조사가 실패하면 서버 문구를 보여주고 이 화면에 남는다', async () => {
+    serverWith([1, 2, 3, 4, 5].map(n => cand(n, { interested: n <= 3 })));
+    vi.mocked(api.runResearch).mockRejectedValue(new ApiFailure(503, 'SEARCH_UNAVAILABLE', '검색이 잠시 안 되고 있어요. 잠시 후 다시 시도해 주세요.'));
+    const { user } = renderAt('/p/x/candidates');
+    await user.click(await screen.findByRole('button', { name: '비슷한 서비스 찾기' }));
+    expect(await screen.findByText('검색이 잠시 안 되고 있어요. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '후보 고르기' })).toBeInTheDocument();
+  });
+
+  test('후보 다시 받기를 누르면 새 후보로 바꾼다', async () => {
+    serverWith(six());
+    vi.mocked(api.generateCandidates).mockResolvedValue({ ...emptyProjectView, candidates: [cand(7, { title: '새 후보' })] });
+    const { user } = renderAt('/p/x/candidates');
+    await user.click(await screen.findByRole('button', { name: '후보 다시 받기' }));
+    expect(await screen.findByText('새 후보')).toBeInTheDocument();
+    expect(screen.queryByText('후보1')).not.toBeInTheDocument();
+  });
+
+  test('후보가 없으면 질문 화면으로 안내한다', async () => {
+    serverWith([]);
+    renderAt('/p/x/candidates');
+    expect(await screen.findByRole('link', { name: '질문에 답하러 가기' })).toHaveAttribute('href', '/p/x/profile');
+  });
+});
+
+describe('비슷한 서비스', () => {
+  const research = (over: Partial<Research> = {}): Research => ({ competitors: [], differentiation: '', searchedAt: 't', ...over });
+  const viewWithResearch = (r: Research): ProjectView => ({
+    ...emptyProjectView, step: 'research',
+    candidates: [cand(1, { interested: true, research: r }), cand(2)],
+  });
+
+  test('경쟁 서비스가 없으면 안내 문구', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithResearch(research()));
+    renderAt('/p/x/research');
+    expect(await screen.findByText('비슷한 서비스를 찾지 못했어요')).toBeInTheDocument();
+  });
+
+  test('경쟁 서비스는 원문 링크로 보여주고 차별화 지점을 보여준다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithResearch(research({
+      competitors: [{ name: '모임앱', url: 'https://a.com', summary: '회비 관리' }], differentiation: '동아리 특화',
+    })));
+    renderAt('/p/x/research');
+    const link = await screen.findByRole('link', { name: '모임앱' });
+    expect(link).toHaveAttribute('href', 'https://a.com');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noreferrer');
+    expect(screen.getByText('회비 관리')).toBeInTheDocument();
+    expect(screen.getByText('동아리 특화')).toBeInTheDocument();
+  });
+
+  test('관심 후보만 보여주고 점수 화면으로 가는 링크가 있다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithResearch(research()));
+    renderAt('/p/x/research');
+    const section = await screen.findByRole('region', { name: '후보1' });
+    expect(within(section).getByText('비슷한 서비스를 찾지 못했어요')).toBeInTheDocument();
+    expect(screen.queryByText('후보2')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '점수 매기러 가기' })).toHaveAttribute('href', '/p/x/scoring');
+  });
+
+  test('아직 조사하지 않았으면 후보 화면으로 안내한다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue({ ...emptyProjectView, candidates: [cand(1, { interested: true })] });
+    renderAt('/p/x/research');
+    expect(await screen.findByRole('link', { name: '후보 고르러 가기' })).toHaveAttribute('href', '/p/x/candidates');
+  });
+});

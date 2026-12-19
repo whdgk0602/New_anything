@@ -195,3 +195,33 @@ textarea:focus, input:focus, select:focus { border-color: var(--pen); }
   .notebook li { font-size: var(--step-1); }
   .constraints { grid-template-columns: 1fr; }
 }
+
+/* 후보 고르기: 고른 후보만 형광펜이 칠해진다 */
+.candidate-list { list-style: none; margin: 0 0 var(--grid-size); padding: 0; }
+.candidate { border-top: 1px solid var(--grid); }
+.candidate:last-child { border-bottom: 1px solid var(--grid); }
+.candidate-pick { display: flex; gap: 0.9em; align-items: flex-start; padding: calc(var(--grid-size) * 0.75) 0; cursor: pointer; }
+.candidate-pick input { width: 1.2em; height: 1.2em; margin-top: 0.35em; flex: none; accent-color: var(--ink); }
+.candidate-body { display: block; }
+.candidate-title { display: block; font-family: var(--serif); font-weight: 700; font-size: var(--step-1); margin: 0 0 0.35em; }
+.candidate-title mark { background: transparent; color: inherit; padding: 0 0.15em; transition: background-color 0.2s ease; }
+.candidate.picked .candidate-title mark { background: linear-gradient(transparent 35%, var(--highlighter) 35%, var(--highlighter) 90%, transparent 90%); }
+.candidate-row { display: flex; gap: 0.6em; color: var(--ink); max-width: 38em; }
+.candidate-key { flex: none; width: 5.5em; color: var(--pencil); font-size: var(--step--1); padding-top: 0.15em; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75em 1em; }
+.actions .count { margin: 0; color: var(--pencil); font-variant-numeric: tabular-nums; }
+
+/* 비슷한 서비스 */
+.research-item { padding: var(--grid-size) 0; border-top: 1px solid var(--grid); }
+.research-item h2 { font-size: var(--step-1); }
+.competitors { list-style: none; margin: 0 0 var(--grid-size); padding: 0; }
+.competitors li { margin-bottom: 0.75em; padding-left: 0.9em; border-left: 2px solid var(--grid); }
+.competitors a { font-weight: 600; }
+.competitors p { margin: 0.15em 0 0; color: var(--pencil); }
+.differentiation h3 { font-size: var(--step-0); margin: 0 0 0.25em; }
+.differentiation p { margin: 0; }
+a.btn-primary { display: inline-block; text-decoration: none; color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .candidate-title mark { transition: none; }
+}
