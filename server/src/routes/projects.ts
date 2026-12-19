@@ -9,6 +9,7 @@ import type { SearchProvider } from '../search/client';
 import { generateCandidates, profileSchema } from '../flow/candidates';
 import { researchCandidate } from '../flow/research';
 import { pickShortlist, rankCandidates, scoresBodySchema } from '../flow/scoring';
+import { briefDraftSchema, generateBrief } from '../flow/brief';
 
 export type Deps = { db: DB; llm: LlmClient; search: SearchProvider };
 
@@ -119,6 +120,23 @@ export function projectRoutes(deps: Deps): Router {
     const candidate = project.candidates.find(c => c.id === candidateId);
     if (!candidate?.shortlisted) throw new ApiError(400, 'NOT_SHORTLISTED', '상위 후보 중에서 골라 주세요.');
     updateProject(db, project.id, { finalCandidateId: candidateId, step: 'brief' });
+    res.json(view(req, project.id));
+  });
+
+  router.post('/projects/:id/brief/generate', async (req, res) => {
+    const project = loadProject(req);
+    if (!project.finalCandidateId) throw new ApiError(400, 'FINAL_REQUIRED', '먼저 아이디어 1개를 골라 주세요.');
+    const brief = await generateBrief(project, llm);
+    updateProject(db, project.id, { brief });
+    res.json(view(req, project.id));
+  });
+
+  router.put('/projects/:id/brief', (req, res) => {
+    const project = loadProject(req);
+    if (!project.brief) throw new ApiError(400, 'BRIEF_REQUIRED', '먼저 기획서를 만들어 주세요.');
+    // 본문만 받는다. 제목과 근거(경쟁 서비스, 검증 상태)는 서버에 저장된 값을 유지한다.
+    const draft = parseBody(briefDraftSchema, req.body, 'INVALID_BRIEF');
+    updateProject(db, project.id, { brief: { ...project.brief, ...draft } });
     res.json(view(req, project.id));
   });
 
