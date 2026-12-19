@@ -1,14 +1,12 @@
 # 메인 흐름 (질문형 시작 → 기획서) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 로그인 없는 사용자가 질문에 답하고 → AI 후보 5~10개를 받고 → 3~5개를 실제 웹 검색으로 조사하고 → 점수로 2~3개로 좁혀 1개를 고르고 → 한 장짜리 기획서를 받아 인쇄/PDF로 내보내는 웹 서비스를 만든다.
 
 **Architecture:** npm workspaces 모노레포. `server/`는 Express + better-sqlite3 API로, LLM(OpenRouter)과 검색(Tavily)을 인터페이스 뒤에 두고 `createApp(deps)`로 주입해 테스트에서는 가짜를 쓴다. `web/`은 React + Vite SPA로 단계별 페이지를 가진다. `shared/`는 두 쪽이 같이 쓰는 타입과 고정 문구를 가진다.
 
 **Tech Stack:** Node.js 20+, TypeScript, Express 4, better-sqlite3, zod, cookie-parser, Vitest, supertest, React 18, Vite, React Router 6, @testing-library/react, tsx
 
-**Spec:** `docs/superpowers/specs/2026-12-18-idea-selection-service-design.md`
+**Spec:** `docs/planning/design.md`
 
 ## 전체 로드맵 (이 계획의 위치)
 
