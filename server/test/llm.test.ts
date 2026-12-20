@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { createOpenRouterClient } from '../src/llm/client';
 import { LlmUnavailableError } from '../src/errors';
 
-type Fake = { status: number; body: unknown } | Error | 'hang';
+type Fake = { status: number; body: unknown } | Error | 'hang' | 'hang-body';
 type Call = { url: string; body: string; headers: Record<string, string> };
 
 function mockFetch(...responses: Fake[]) {
@@ -15,10 +15,15 @@ function mockFetch(...responses: Fake[]) {
     if (next === 'hang') {
       return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
     }
+    if (next === 'hang-body') return neverEndingBody();
     return new Response(JSON.stringify(next.body), { status: next.status });
   }) as unknown as typeof fetch & { calls: Call[] };
   f.calls = calls;
   return f;
+}
+/** 헤더(200)는 바로 오지만 본문이 끝나지 않는 응답. 느린 무료 모델이 실제로 이렇게 응답한다. */
+function neverEndingBody(): Response {
+  return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(' ')); } }), { status: 200 });
 }
 const ok = (content: string) => ({ status: 200, body: { choices: [{ message: { content } }] } });
 const models = (f: { calls: Call[] }) => f.calls.map(x => JSON.parse(x.body).model);
@@ -62,6 +67,27 @@ test('응답이 시간 안에 오지 않으면 다음 모델로 넘어간다', a
   const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f, timeoutMs: 20 });
   await expect(c.completeJson(ask)).resolves.toEqual({ n: 6 });
   expect(models(f)).toEqual(['a', 'b']);
+});
+
+test('헤더만 오고 본문이 시간 안에 끝나지 않아도 다음 모델로 넘어간다', async () => {
+  const f = mockFetch('hang-body', ok('{"n":7}'));
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f, timeoutMs: 50 });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 7 });
+  expect(models(f)).toEqual(['a', 'b']);
+});
+
+test('모델이 실패하면 어떤 모델이 왜 실패했는지 서버 로그에 남긴다', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const f = mockFetch({ status: 429, body: {} }, ok('not json'), ok('still not json'), ok('{"n":8}'));
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b', 'c'], fetchFn: f });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 8 });
+  const lines = warn.mock.calls.map(args => args.join(' '));
+  expect(lines).toEqual([
+    '[llm] a 실패: HTTP 429',
+    '[llm] b 실패: 응답 형식 오류',
+    '[llm] b 실패: 응답 형식 오류',
+  ]);
+  warn.mockRestore();
 });
 
 test('깨진 JSON이면 같은 모델로 1번 재시도한다', async () => {

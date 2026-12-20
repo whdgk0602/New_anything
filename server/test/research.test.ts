@@ -57,6 +57,13 @@ describe('createTavilySearch', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 503, code: 'SEARCH_UNAVAILABLE', message: '검색이 잠시 안 되고 있어요. 잠시 후 다시 시도해 주세요.' });
   });
+
+  test('헤더만 오고 본문이 시간 안에 끝나지 않으면 SEARCH_UNAVAILABLE', async () => {
+    const fetchFn = (async () =>
+      new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(' ')); } }), { status: 200 })) as unknown as typeof fetch;
+    const err = await createTavilySearch({ apiKey: 'tk', fetchFn, timeoutMs: 50 }).search('q', 6).catch(e => e);
+    expect(err).toMatchObject({ status: 503, code: 'SEARCH_UNAVAILABLE' });
+  }, 2000);
 });
 
 describe('POST /api/projects/:id/research', () => {
