@@ -2,16 +2,24 @@
 .print-url { display: none; }
 
 @media print {
-  @page { size: A4; margin: 14mm 16mm; }
+  @page { size: A4; margin: 12mm 14mm; }
 
   html, body { background: #fff !important; }
-  body { background-image: none !important; font-size: 10pt; line-height: 1.5; color: #000; }
+  body { background-image: none !important; font-size: 9.5pt; line-height: 1.45; color: #000; }
 
   .flow-header, .no-print { display: none !important; }
   .page { max-width: none; margin: 0; padding: 0; }
 
-  .brief h1 { font-size: 18pt; margin-bottom: 6mm; }
-  .brief h2 { font-size: 11pt; }
+  .brief h1 { font-size: 16pt; margin: 0 0 3mm; }
+  .brief h2 { font-size: 10.5pt; margin: 0 0 1.5mm; }
+  .brief p { margin: 0; }
+  .brief-sheet { margin: 0; }
+  .brief-sheet > div { grid-template-columns: 27mm 1fr; padding: 1.6mm 0; }
+  .evidence { margin-top: 2mm; padding-top: 2.5mm; border-top-width: 1px; }
+  .competitors { margin: 0 0 1.5mm; }
+  .competitors li { margin-bottom: 1.2mm; padding-left: 2.5mm; }
+  .competitors p { font-size: 8.5pt; }
+  .validation { margin-top: 1mm; }
   .brief-sheet > div, .evidence { break-inside: avoid; }
   .brief-sheet dd, .brief-sheet dt { max-width: none; }
   .competitors li { border-left-color: #999; }
