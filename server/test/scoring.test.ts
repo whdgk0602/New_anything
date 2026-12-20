@@ -1,5 +1,5 @@
 import type { Candidate } from '@idea/shared';
-import { testApp } from './helpers';
+import { researchAll, testApp } from './helpers';
 import { pickShortlist, rankCandidates } from '../src/flow/scoring';
 
 const W3 = { feasibility: 3, differentiation: 3, interest: 3 };
@@ -56,7 +56,7 @@ describe('점수와 최종 선택 API', () => {
     const { body } = await t.agent.post(`/api/projects/${p.id}/candidates/generate`).expect(200);
     const ids: string[] = body.candidates.slice(0, 4).map((c: Candidate) => c.id);
     for (const cid of ids) await t.agent.patch(`/api/candidates/${cid}`).send({ interested: true });
-    if (research) await t.agent.post(`/api/projects/${p.id}/research`).expect(200);
+    if (research) await researchAll(t.agent, p.id);
     return { ...t, id: p.id as string, ids, otherId: body.candidates[5].id as string };
   }
   const s = (f: number, d: number, i: number) => ({ feasibility: f, differentiation: d, interest: i });
@@ -116,14 +116,38 @@ describe('점수와 최종 선택 API', () => {
     expect(res.body).toEqual({ code: 'NOT_SHORTLISTED', message: '상위 후보 중에서 골라 주세요.' });
   });
 
-  test('점수를 다시 매기면 이전 최종 선택과 기획서를 비운다', async () => {
+  test('점수를 바꿔 다시 매기면 이전 최종 선택과 기획서를 비운다', async () => {
     const { agent, db, id, ids } = await setup();
     await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: scoresFor(ids) }).expect(200);
     await agent.post(`/api/projects/${id}/final`).send({ candidateId: ids[0] }).expect(200);
     db.prepare("UPDATE projects SET brief_json = '{}' WHERE id = ?").run(id);
-    const res = await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: scoresFor(ids) });
+    const changed = { ...scoresFor(ids), [ids[3]]: s(2, 2, 2) };
+    const res = await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: changed });
     expect(res.body.finalCandidateId).toBeNull();
     expect(res.body.brief).toBeNull();
     expect(res.body.step).toBe('scoring');
+  });
+
+  test('가중치만 바꿔도 이전 최종 선택과 기획서를 비운다', async () => {
+    const { agent, db, id, ids } = await setup();
+    await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: scoresFor(ids) }).expect(200);
+    await agent.post(`/api/projects/${id}/final`).send({ candidateId: ids[0] }).expect(200);
+    db.prepare("UPDATE projects SET brief_json = '{}' WHERE id = ?").run(id);
+    const res = await agent.put(`/api/projects/${id}/scores`).send({ weights: { ...W3, interest: 5 }, scores: scoresFor(ids) });
+    expect(res.body.finalCandidateId).toBeNull();
+    expect(res.body.brief).toBeNull();
+  });
+
+  test('같은 점수로 순위만 다시 보면 최종 선택과 기획서를 지키고 순위를 돌려준다', async () => {
+    const { agent, db, id, ids } = await setup();
+    await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: scoresFor(ids) }).expect(200);
+    await agent.post(`/api/projects/${id}/final`).send({ candidateId: ids[0] }).expect(200);
+    db.prepare("UPDATE projects SET brief_json = '{\"title\":\"kept\"}' WHERE id = ?").run(id);
+    const res = await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: scoresFor(ids) });
+    expect(res.status).toBe(200);
+    expect(res.body.finalCandidateId).toBe(ids[0]);
+    expect(res.body.brief).toEqual({ title: 'kept' });
+    expect(res.body.step).toBe('brief');
+    expect(res.body.ranking.map((r: { id: string }) => r.id)).toEqual(ids);
   });
 });

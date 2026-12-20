@@ -29,6 +29,8 @@ const INVALID_SCORES = () => new ApiError(400, 'INVALID_SCORES', '모든 후보�
 export function projectRoutes(deps: Deps): Router {
   const { db, llm, search } = deps;
   const router = Router();
+  /** 조사가 진행 중인 프로젝트. 같은 프로젝트를 동시에 조사해 무료 한도를 두 번 쓰지 않게 막는다. */
+  const researching = new Set<string>();
 
   const view = (req: Request, id: string): ProjectView => {
     const project = getProject(db, id, req.sessionId);
@@ -78,13 +80,24 @@ export function projectRoutes(deps: Deps): Router {
     if (interested.length < 3 || interested.length > 5) {
       throw new ApiError(400, 'SELECT_3_TO_5', '관심 있는 후보를 3~5개 골라 주세요.');
     }
-    // 한 후보씩 조사하고 바로 저장한다. 중간에 실패해도 앞선 결과는 남고, 다시 누르면 남은 후보만 조사한다.
-    for (const candidate of interested.filter(c => c.research === null)) {
-      const research = await researchCandidate(candidate, { llm, search });
-      updateCandidate(db, candidate.id, { research });
+    // 요청 한 번에 후보 하나만 조사한다. 요청마다 시간이 짧게 끝나고, 화면은 진행 상황(1/3)을 보여주며
+    // 남은 후보가 없을 때까지 다시 부른다. 중간에 실패해도 앞선 결과는 남는다.
+    if (researching.has(project.id)) {
+      throw new ApiError(409, 'RESEARCH_IN_PROGRESS', '이미 비슷한 서비스를 찾고 있어요. 잠시만 기다려 주세요.');
     }
-    updateProject(db, project.id, { step: 'research' });
-    res.json(view(req, project.id));
+    const pending = interested.filter(c => c.research === null);
+    if (pending.length > 0) {
+      researching.add(project.id);
+      try {
+        const research = await researchCandidate(pending[0], { llm, search });
+        updateCandidate(db, pending[0].id, { research });
+      } finally {
+        researching.delete(project.id);
+      }
+    }
+    const remaining = Math.max(pending.length - 1, 0);
+    if (remaining === 0) updateProject(db, project.id, { step: 'research' });
+    res.json({ ...view(req, project.id), remaining });
   });
 
   router.put('/projects/:id/scores', (req, res) => {
@@ -104,6 +117,14 @@ export function projectRoutes(deps: Deps): Router {
 
     const ranking = rankCandidates(interested.map(c => ({ id: c.id, scores: scores[c.id] })), weights);
     const shortlist = new Set(pickShortlist(ranking));
+
+    // 가중치와 점수가 저장된 것과 같으면 순위만 다시 보는 것이다. 최종 선택과 기획서를 지운다면 사용자가 고친 기획서가 사라진다.
+    const same = (a: object, b: object) => (Object.keys(a) as (keyof typeof a)[]).every(k => a[k] === b[k]);
+    const unchanged = same(weights, project.weights) && interested.every(c => c.scores !== null && same(scores[c.id], c.scores));
+    if (unchanged) {
+      res.json({ ...view(req, project.id), ranking });
+      return;
+    }
     inTransaction(db, () => {
       for (const c of project.candidates) {
         updateCandidate(db, c.id, { scores: ids.has(c.id) ? scores[c.id] : null, shortlisted: shortlist.has(c.id) });
