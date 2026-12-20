@@ -96,26 +96,49 @@ describe('POST /api/projects/:id/research', () => {
     expect((await agent.post(`/api/projects/${id}/research`)).status).toBe(400);
   });
 
-  test('관심 후보 3개만 검색하고 나머지는 research null', async () => {
+  test('요청 한 번에 후보 하나씩 조사하고, 다 끝나면 research 단계가 된다', async () => {
     const { agent, search, id } = await setup([answer(1), answer(2), answer(3)], 3);
-    const res = await agent.post(`/api/projects/${id}/research`);
-    expect(res.status).toBe(200);
-    expect(res.body.step).toBe('research');
+    const first = await agent.post(`/api/projects/${id}/research`).expect(200);
+    expect(first.body.remaining).toBe(2);
+    expect(first.body.step).toBe('candidates');
+    expect(first.body.candidates[0].research.competitors[0].name).toBe('서비스1');
+    expect(first.body.candidates[1].research).toBeNull();
+    expect(search.queries).toHaveLength(1);
+    await agent.post(`/api/projects/${id}/research`).expect(200);
+    const last = await agent.post(`/api/projects/${id}/research`).expect(200);
+    expect(last.body.remaining).toBe(0);
+    expect(last.body.step).toBe('research');
+    expect(last.body.candidates.slice(3).every((c: Candidate) => c.research === null)).toBe(true);
+    const again = await agent.post(`/api/projects/${id}/research`).expect(200);
+    expect(again.body.remaining).toBe(0);
     expect(search.queries).toHaveLength(3);
-    expect(res.body.candidates[0].research.competitors[0].name).toBe('서비스1');
-    expect(res.body.candidates.slice(3).every((c: Candidate) => c.research === null)).toBe(true);
   });
 
   test('중간에 실패하면 앞선 결과는 남고, 다시 하면 남은 후보만 조사한다', async () => {
     const { agent, search, id } = await setup([answer(1), new LlmUnavailableError('down'), answer(2), answer(3)], 3);
-    const first = await agent.post(`/api/projects/${id}/research`);
-    expect(first.status).toBe(503);
+    await agent.post(`/api/projects/${id}/research`).expect(200);
+    const failed = await agent.post(`/api/projects/${id}/research`);
+    expect(failed.status).toBe(503);
     const mid = await agent.get(`/api/projects/${id}`);
     expect(mid.body.candidates[0].research).not.toBeNull();
     expect(mid.body.candidates[1].research).toBeNull();
-    const second = await agent.post(`/api/projects/${id}/research`);
-    expect(second.status).toBe(200);
+    await agent.post(`/api/projects/${id}/research`).expect(200);
+    const last = await agent.post(`/api/projects/${id}/research`).expect(200);
+    expect(last.body.remaining).toBe(0);
     expect(search.queries).toHaveLength(4); // 1, 2(실패), 2, 3
-    expect(second.body.candidates.slice(0, 3).every((c: Candidate) => c.research !== null)).toBe(true);
+  });
+
+  test('같은 프로젝트의 조사가 진행 중이면 두 번째 요청은 409', async () => {
+    const t = testApp({ llm: [{ candidates: drafts }], searchDelayMs: 100 });
+    const { body: p } = await t.agent.post('/api/projects');
+    await t.agent.put(`/api/projects/${p.id}/profile`).send(profile).expect(200);
+    const { body } = await t.agent.post(`/api/projects/${p.id}/candidates/generate`).expect(200);
+    for (const c of body.candidates.slice(0, 3)) await t.agent.patch(`/api/candidates/${c.id}`).send({ interested: true });
+    const [a, b] = await Promise.all([t.agent.post(`/api/projects/${p.id}/research`), t.agent.post(`/api/projects/${p.id}/research`)]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect((a.status === 409 ? a : b).body).toEqual({ code: 'RESEARCH_IN_PROGRESS', message: '이미 비슷한 서비스를 찾고 있어요. 잠시만 기다려 주세요.' });
+    expect(t.search.queries).toHaveLength(1);
+    const after = await t.agent.post(`/api/projects/${p.id}/research`).expect(200);
+    expect(after.body.remaining).toBe(1);
   });
 });

@@ -13,6 +13,7 @@ export function CandidatesPage() {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<Busy>(null);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
 
   const load = () => {
     setLoadError(null);
@@ -36,10 +37,17 @@ export function CandidatesPage() {
   }
 
   async function research() {
+    const total = view!.candidates.filter(c => c.interested && c.research === null).length;
+    setProgress({ done: 0, total });
     setBusy('research');
     setError(null);
     try {
-      await runResearch(id);
+      // 서버는 요청 한 번에 후보 하나만 조사한다. 남은 후보가 없을 때까지 부르며 진행 상황을 보여준다.
+      for (let remaining = total; remaining > 0; ) {
+        ({ remaining } = await runResearch(id));
+        setProgress({ done: total - remaining, total });
+      }
+      if (total === 0) await runResearch(id); // 이미 다 조사했으면 단계만 넘긴다
       navigate(`/p/${id}/research`);
     } catch (err) {
       setError(err);
@@ -102,7 +110,7 @@ export function CandidatesPage() {
               {selected}개 선택 (3~5개)
             </p>
             <button type="button" className="btn-primary" disabled={!canResearch || busy !== null} onClick={research}>
-              {busy === 'research' ? '실제 웹에서 비슷한 서비스를 찾고 있어요…' : '비슷한 서비스 찾기'}
+              {busy === 'research' ? `실제 웹에서 비슷한 서비스를 찾고 있어요… (${progress.done}/${progress.total})` : '비슷한 서비스 찾기'}
             </button>
             <button type="button" className="btn-plain" disabled={busy !== null} onClick={regenerate}>
               {busy === 'regenerate' ? 'AI가 후보를 만들고 있어요…' : '후보 다시 받기'}

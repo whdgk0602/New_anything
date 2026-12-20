@@ -1,5 +1,5 @@
 import type { Candidate } from '@idea/shared';
-import { testApp } from './helpers';
+import { researchAll, testApp } from './helpers';
 
 const profile = {
   answers: { recentHassle: '동아리 회비 정산이 헷갈림', appRegret: '', repeatInefficiency: '', interests: '' },
@@ -20,7 +20,7 @@ async function projectAtFinal(briefResponse: unknown, { final = true } = {}) {
   const { body } = await t.agent.post(`/api/projects/${p.id}/candidates/generate`).expect(200);
   const ids: string[] = body.candidates.slice(0, 3).map((c: Candidate) => c.id);
   for (const cid of ids) await t.agent.patch(`/api/candidates/${cid}`).send({ interested: true });
-  await t.agent.post(`/api/projects/${p.id}/research`).expect(200);
+  await researchAll(t.agent, p.id);
   const scores = { [ids[0]]: { feasibility: 5, differentiation: 5, interest: 5 }, [ids[1]]: { feasibility: 3, differentiation: 3, interest: 3 }, [ids[2]]: { feasibility: 1, differentiation: 1, interest: 1 } };
   await t.agent.put(`/api/projects/${p.id}/scores`).send({ weights: W3, scores }).expect(200);
   if (final) await t.agent.post(`/api/projects/${p.id}/final`).send({ candidateId: ids[0] }).expect(200);
