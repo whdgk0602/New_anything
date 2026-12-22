@@ -36,9 +36,19 @@ describe('rankCandidates', () => {
   });
 });
 
-test('pickShortlist는 최대 3개', () => {
-  expect(pickShortlist([{ id: '1' }, { id: '2' }, { id: '3' }, { id: '4' }])).toEqual(['1', '2', '3']);
-  expect(pickShortlist([{ id: '1' }, { id: '2' }])).toEqual(['1', '2']);
+describe('pickShortlist: 관심 개수보다 1개 적게, 최소 2개 최대 3개', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1) }));
+  test('3개면 2개만 남겨 반드시 하나는 줄인다', () => {
+    expect(pickShortlist(ids(3))).toEqual(['1', '2']);
+  });
+  test('4개, 5개면 3개를 남긴다', () => {
+    expect(pickShortlist(ids(4))).toEqual(['1', '2', '3']);
+    expect(pickShortlist(ids(5))).toEqual(['1', '2', '3']);
+  });
+  test('2개 이하면 모두 남긴다', () => {
+    expect(pickShortlist(ids(2))).toEqual(['1', '2']);
+    expect(pickShortlist(ids(1))).toEqual(['1']);
+  });
 });
 
 describe('점수와 최종 선택 API', () => {
