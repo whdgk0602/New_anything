@@ -20,4 +20,5 @@ export const COPY = {
   aiUnavailable: 'AI 응답이 지연되고 있어요. 잠시 후 다시 시도해 주세요.',
   noCompetitors: '비슷한 서비스를 찾지 못했어요',
   projectNotFound: '진행 중인 기록을 찾을 수 없어요',
+  rateLimited: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
 } as const;

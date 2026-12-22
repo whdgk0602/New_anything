@@ -39,7 +39,7 @@ export async function researchCandidate(
   const seen = new Set<string>();
   for (const item of answer.competitors) {
     const source = byUrl.get(item.url);
-    if (!source || seen.has(item.url)) continue;
+    if (!source || seen.has(item.url) || !/^https?:\/\//i.test(source.url)) continue; // 링크로 열 수 있는 http(s)만 남긴다
     seen.add(item.url);
     competitors.push({ name: source.title, url: source.url, summary: item.summary });
   }

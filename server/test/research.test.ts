@@ -29,6 +29,19 @@ describe('researchCandidate', () => {
     expect(llm.calls[0].user).toContain('https://a.com');
   });
 
+  test('http(s)가 아닌 링크는 검색 결과에 있어도 버린다', async () => {
+    const search = fakeSearch({ '회비 정산': [
+      { title: '나쁜 링크', url: 'javascript:alert(1)', snippet: 's' },
+      { title: 'FTP', url: 'ftp://x.com/a', snippet: 's' },
+      { title: '좋은 링크', url: 'HTTPS://ok.com', snippet: 's' },
+    ] });
+    const llm = fakeLlm([{ competitors: [
+      { url: 'javascript:alert(1)', summary: '1' }, { url: 'ftp://x.com/a', summary: '2' }, { url: 'HTTPS://ok.com', summary: '3' },
+    ], differentiation: 'd' }]);
+    const r = await researchCandidate(cand, { llm, search });
+    expect(r.competitors.map(c => c.url)).toEqual(['HTTPS://ok.com']);
+  });
+
   test('같은 URL을 두 번 주면 한 번만 남긴다', async () => {
     const search = fakeSearch({ '회비 정산': [{ title: 'A', url: 'https://a.com', snippet: 's' }] });
     const llm = fakeLlm([{ competitors: [{ url: 'https://a.com', summary: '1' }, { url: 'https://a.com', summary: '2' }], differentiation: 'd' }]);

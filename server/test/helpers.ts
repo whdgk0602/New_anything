@@ -48,11 +48,12 @@ export async function freshDb(): Promise<DB> {
   return db;
 }
 
-export async function testApp(opts: { llm?: unknown[]; search?: Record<string, SearchResult[]>; searchDelayMs?: number } = {}) {
+export async function testApp(opts: { llm?: unknown[]; search?: Record<string, SearchResult[]>; searchDelayMs?: number; limits?: { ai: number; responses: number } } = {}) {
   const db = await freshDb();
   const llm = fakeLlm(opts.llm ?? []);
   const search = fakeSearch(opts.search ?? {}, opts.searchDelayMs);
-  const app = createApp({ db, llm, search });
+  // 기본 한도는 테스트가 걸리지 않을 만큼 크게 둔다. 한도를 검사하는 테스트만 limits를 넘긴다.
+  const app = createApp({ db, llm, search }, { limits: opts.limits ?? { ai: 1000, responses: 1000 } });
   return { app, db, llm, search, agent: request.agent(app) };
 }
 
