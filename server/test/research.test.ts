@@ -76,7 +76,7 @@ describe('POST /api/projects/:id/research', () => {
   const answer = (n: number) => ({ competitors: [{ url: `https://s${n}.com`, summary: '요약' }], differentiation: `차별${n}` });
 
   async function setup(llmAfterCandidates: unknown[], interestedCount: number) {
-    const t = testApp({ llm: [{ candidates: drafts }, ...llmAfterCandidates], search: { ...found(1), ...found(2), ...found(3) } });
+    const t = await testApp({ llm: [{ candidates: drafts }, ...llmAfterCandidates], search: { ...found(1), ...found(2), ...found(3) } });
     const { body: p } = await t.agent.post('/api/projects');
     await t.agent.put(`/api/projects/${p.id}/profile`).send(profile).expect(200);
     const { body } = await t.agent.post(`/api/projects/${p.id}/candidates/generate`).expect(200);
@@ -129,7 +129,7 @@ describe('POST /api/projects/:id/research', () => {
   });
 
   test('같은 프로젝트의 조사가 진행 중이면 두 번째 요청은 409', async () => {
-    const t = testApp({ llm: [{ candidates: drafts }], searchDelayMs: 100 });
+    const t = await testApp({ llm: [{ candidates: drafts }], searchDelayMs: 100 });
     const { body: p } = await t.agent.post('/api/projects');
     await t.agent.put(`/api/projects/${p.id}/profile`).send(profile).expect(200);
     const { body } = await t.agent.post(`/api/projects/${p.id}/candidates/generate`).expect(200);

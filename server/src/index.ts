@@ -1,8 +1,6 @@
 import 'dotenv/config';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { createApp } from './app';
-import { openDb } from './db/db';
+import { openPg, openPglite } from './db/db';
 import { createOpenRouterClient } from './llm/client';
 import { createTavilySearch } from './search/client';
 
@@ -15,11 +13,12 @@ function required(name: string): string {
   return value;
 }
 
-const dbPath = process.env.DB_PATH?.trim() || './data/app.db';
-if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true });
+// DATABASE_URL이 있으면 운영 DB(Neon), 없으면 로컬 폴더에 저장하는 PGlite를 쓴다.
+const databaseUrl = process.env.DATABASE_URL?.trim();
+const db = databaseUrl ? await openPg(databaseUrl) : await openPglite(process.env.PGLITE_DIR?.trim() || './data/pglite');
 
 const app = createApp({
-  db: openDb(dbPath),
+  db,
   llm: createOpenRouterClient({
     apiKey: required('OPENROUTER_API_KEY'),
     models: required('OPENROUTER_MODELS').split(',').map(s => s.trim()).filter(Boolean),

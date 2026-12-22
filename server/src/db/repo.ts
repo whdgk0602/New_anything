@@ -1,33 +1,31 @@
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_WEIGHTS, type Candidate, type Project, type ProjectView } from '@idea/shared';
 
-import { inTransaction, type DB } from './db';
-import type { SQLInputValue } from 'node:sqlite';
+import type { Queryable } from './db';
 
-type SQLValue = SQLInputValue;
 type CandidateDraft = { title: string; problem: string; target: string };
 
 const now = () => new Date().toISOString();
-const parse = <T>(json: string | null): T | null => (json == null ? null : (JSON.parse(json) as T));
+/** JSONB 컬럼에 넣을 값. 드라이버가 문자열을 JSONB로 바꿔 저장하고, 읽을 때는 객체로 돌려준다. */
 const json = (v: unknown) => (v == null ? null : JSON.stringify(v));
 
 type ProjectRow = {
-  id: string; step: Project['step']; profile_json: string | null; weights_json: string;
-  final_candidate_id: string | null; brief_json: string | null; created_at: string; updated_at: string;
+  id: string; step: Project['step']; profile_json: Project['profile']; weights_json: Project['weights'];
+  final_candidate_id: string | null; brief_json: Project['brief']; created_at: string; updated_at: string;
 };
 type CandidateRow = {
   id: string; project_id: string; title: string; problem: string; target: string;
-  interested: number; shortlisted: number; scores_json: string | null; research_json: string | null;
+  interested: boolean; shortlisted: boolean; scores_json: Candidate['scores']; research_json: Candidate['research'];
 };
 
 function toProject(r: ProjectRow): Project {
   return {
     id: r.id,
     step: r.step,
-    profile: parse(r.profile_json),
-    weights: JSON.parse(r.weights_json),
+    profile: r.profile_json,
+    weights: r.weights_json,
     finalCandidateId: r.final_candidate_id,
-    brief: parse(r.brief_json),
+    brief: r.brief_json,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -40,38 +38,41 @@ function toCandidate(r: CandidateRow): Candidate {
     title: r.title,
     problem: r.problem,
     target: r.target,
-    interested: r.interested === 1,
-    shortlisted: r.shortlisted === 1,
-    scores: parse(r.scores_json),
-    research: parse(r.research_json),
+    interested: r.interested,
+    shortlisted: r.shortlisted,
+    scores: r.scores_json,
+    research: r.research_json,
   };
 }
 
-export function createSession(db: DB): string {
+const listCandidates = async (q: Queryable, projectId: string) =>
+  (await q.query<CandidateRow>('SELECT * FROM candidates WHERE project_id = $1 ORDER BY position', [projectId])).map(toCandidate);
+
+export async function createSession(q: Queryable): Promise<string> {
   const id = randomUUID();
-  db.prepare('INSERT INTO sessions (id, created_at) VALUES (?, ?)').run(id, now());
+  await q.query('INSERT INTO sessions (id, created_at) VALUES ($1, $2)', [id, now()]);
   return id;
 }
 
-export function sessionExists(db: DB, id: string): boolean {
-  return db.prepare('SELECT 1 FROM sessions WHERE id = ?').get(id) !== undefined;
+export async function sessionExists(q: Queryable, id: string): Promise<boolean> {
+  return (await q.query('SELECT 1 FROM sessions WHERE id = $1', [id])).length > 0;
 }
 
-export function createProject(db: DB, sessionId: string): Project {
+export async function createProject(q: Queryable, sessionId: string): Promise<Project> {
   const id = randomUUID();
   const t = now();
-  db.prepare(
+  const [row] = await q.query<ProjectRow>(
     `INSERT INTO projects (id, session_id, step, weights_json, created_at, updated_at)
-     VALUES (?, ?, 'profile', ?, ?, ?)`,
-  ).run(id, sessionId, JSON.stringify(DEFAULT_WEIGHTS), t, t);
-  return toProject(db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as ProjectRow);
+     VALUES ($1, $2, 'profile', $3, $4, $5) RETURNING *`,
+    [id, sessionId, json(DEFAULT_WEIGHTS), t, t],
+  );
+  return toProject(row);
 }
 
-export function getProject(db: DB, id: string, sessionId: string): ProjectView | null {
-  const row = db.prepare('SELECT * FROM projects WHERE id = ? AND session_id = ?').get(id, sessionId) as ProjectRow | undefined;
+export async function getProject(q: Queryable, id: string, sessionId: string): Promise<ProjectView | null> {
+  const [row] = await q.query<ProjectRow>('SELECT * FROM projects WHERE id = $1 AND session_id = $2', [id, sessionId]);
   if (!row) return null;
-  const candidates = (db.prepare('SELECT * FROM candidates WHERE project_id = ? ORDER BY position').all(id) as CandidateRow[]).map(toCandidate);
-  return { ...toProject(row), candidates };
+  return { ...toProject(row), candidates: await listCandidates(q, id) };
 }
 
 const projectColumns = {
@@ -82,54 +83,56 @@ const projectColumns = {
   brief: 'brief_json',
 } as const;
 
-export function updateProject(
-  db: DB,
+export async function updateProject(
+  q: Queryable,
   id: string,
   patch: Partial<Pick<Project, 'step' | 'profile' | 'weights' | 'finalCandidateId' | 'brief'>>,
-): void {
+): Promise<void> {
   const sets: string[] = [];
   const values: unknown[] = [];
+  const param = (v: unknown) => { values.push(v); return `$${values.length}`; };
   for (const [key, col] of Object.entries(projectColumns) as [keyof typeof projectColumns, string][]) {
     if (!(key in patch)) continue;
     const v = patch[key];
-    sets.push(`${col} = ?`);
-    values.push(key === 'step' || key === 'finalCandidateId' ? (v ?? null) : json(v));
+    sets.push(`${col} = ${param(key === 'step' || key === 'finalCandidateId' ? (v ?? null) : json(v))}`);
   }
-  sets.push('updated_at = ?');
-  values.push(now(), id);
-  db.prepare(`UPDATE projects SET ${sets.join(', ')} WHERE id = ?`).run(...(values as SQLValue[]));
+  sets.push(`updated_at = ${param(now())}`);
+  await q.query(`UPDATE projects SET ${sets.join(', ')} WHERE id = ${param(id)}`, values);
 }
 
-export function replaceCandidates(db: DB, projectId: string, drafts: CandidateDraft[]): Candidate[] {
-  const insert = db.prepare(
-    'INSERT INTO candidates (id, project_id, position, title, problem, target) VALUES (?, ?, ?, ?, ?, ?)',
-  );
-  inTransaction(db, () => {
-    db.prepare('DELETE FROM candidates WHERE project_id = ?').run(projectId);
-    drafts.forEach((d, i) => insert.run(randomUUID(), projectId, i, d.title, d.problem, d.target));
-  });
-  return (db.prepare('SELECT * FROM candidates WHERE project_id = ? ORDER BY position').all(projectId) as CandidateRow[]).map(toCandidate);
+/** 후보를 통째로 바꾼다. 지우기와 넣기를 함께 묶으려면 호출하는 쪽에서 트랜잭션으로 감싼다. */
+export async function replaceCandidates(q: Queryable, projectId: string, drafts: CandidateDraft[]): Promise<Candidate[]> {
+  await q.query('DELETE FROM candidates WHERE project_id = $1', [projectId]);
+  for (const [i, d] of drafts.entries()) {
+    await q.query(
+      'INSERT INTO candidates (id, project_id, position, title, problem, target) VALUES ($1, $2, $3, $4, $5, $6)',
+      [randomUUID(), projectId, i, d.title, d.problem, d.target],
+    );
+  }
+  return listCandidates(q, projectId);
 }
 
-export function updateCandidate(
-  db: DB,
+export async function updateCandidate(
+  q: Queryable,
   id: string,
   patch: Partial<Pick<Candidate, 'interested' | 'shortlisted' | 'scores' | 'research'>>,
-): void {
+): Promise<void> {
   const sets: string[] = [];
   const values: unknown[] = [];
-  if ('interested' in patch) { sets.push('interested = ?'); values.push(patch.interested ? 1 : 0); }
-  if ('shortlisted' in patch) { sets.push('shortlisted = ?'); values.push(patch.shortlisted ? 1 : 0); }
-  if ('scores' in patch) { sets.push('scores_json = ?'); values.push(json(patch.scores)); }
-  if ('research' in patch) { sets.push('research_json = ?'); values.push(json(patch.research)); }
+  const set = (col: string, v: unknown) => { values.push(v); sets.push(`${col} = $${values.length}`); };
+  if ('interested' in patch) set('interested', !!patch.interested);
+  if ('shortlisted' in patch) set('shortlisted', !!patch.shortlisted);
+  if ('scores' in patch) set('scores_json', json(patch.scores));
+  if ('research' in patch) set('research_json', json(patch.research));
   if (sets.length === 0) return;
   values.push(id);
-  db.prepare(`UPDATE candidates SET ${sets.join(', ')} WHERE id = ?`).run(...(values as SQLValue[]));
+  await q.query(`UPDATE candidates SET ${sets.join(', ')} WHERE id = $${values.length}`, values);
 }
 
-export function getCandidateOwner(db: DB, candidateId: string): { projectId: string; sessionId: string } | null {
-  const row = db
-    .prepare('SELECT c.project_id AS projectId, p.session_id AS sessionId FROM candidates c JOIN projects p ON p.id = c.project_id WHERE c.id = ?')
-    .get(candidateId) as { projectId: string; sessionId: string } | undefined;
-  return row ? { projectId: row.projectId, sessionId: row.sessionId } : null;
+export async function getCandidateOwner(q: Queryable, candidateId: string): Promise<{ projectId: string; sessionId: string } | null> {
+  const [row] = await q.query<{ project_id: string; session_id: string }>(
+    'SELECT c.project_id, p.session_id FROM candidates c JOIN projects p ON p.id = c.project_id WHERE c.id = $1',
+    [candidateId],
+  );
+  return row ? { projectId: row.project_id, sessionId: row.session_id } : null;
 }

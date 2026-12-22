@@ -31,7 +31,7 @@
 ## 기술 스택
 
 - **공통**: TypeScript, npm workspaces (`shared` / `server` / `web`)
-- **서버**: Node.js 24, Express 5, zod 4, 내장 SQLite(`node:sqlite`), Vitest + supertest
+- **서버**: Node.js 24, Express 5, zod 4, PostgreSQL(운영 Neon, 테스트·로컬 PGlite), Vitest + supertest
 - **웹**: React 19, React Router 7, Vite 8, Testing Library
 - **외부 API**: OpenRouter (무료 모델, 순서대로 자동 전환), Tavily (웹 검색)
 - **예산**: 0원 — 무료 모델과 무료 검색 플랜만 사용
@@ -106,7 +106,7 @@ server/   API 서버
   src/flow/     후보 생성, 조사, 점수, 기획서 (핵심 로직)
   src/llm/      OpenRouter 클라이언트 (모델 순차 전환)
   src/search/   Tavily 검색 클라이언트
-  src/db/       SQLite 스키마와 저장소
+  src/db/       PostgreSQL 스키마와 저장소
   src/routes/   API 라우트
 web/      React 화면
   src/pages/    단계별 화면 (질문, 후보, 조사, 점수, 기획서)

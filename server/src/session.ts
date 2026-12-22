@@ -13,12 +13,12 @@ declare global {
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 export function sessionMiddleware(db: DB): RequestHandler {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const sid: unknown = req.cookies?.sid;
-    if (typeof sid === 'string' && sessionExists(db, sid)) {
+    if (typeof sid === 'string' && (await sessionExists(db, sid))) {
       req.sessionId = sid;
     } else {
-      req.sessionId = createSession(db);
+      req.sessionId = await createSession(db);
       res.cookie('sid', req.sessionId, { httpOnly: true, sameSite: 'lax', maxAge: ONE_YEAR_MS });
     }
     next();

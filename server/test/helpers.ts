@@ -1,6 +1,6 @@
 import request from 'supertest';
 import type { z } from 'zod';
-import { openDb } from '../src/db/db';
+import { openPglite, type DB } from '../src/db/db';
 import { createApp } from '../src/app';
 import { LlmUnavailableError } from '../src/errors';
 import type { LlmClient } from '../src/llm/client';
@@ -36,15 +36,20 @@ export function fakeSearch(map: Record<string, SearchResult[]>, delayMs = 0): Se
   };
 }
 
-// 테스트마다 연 DB를 기록해 두었다가 테스트가 끝나면 닫는다.
-const openDbs: ReturnType<typeof openDb>[] = [];
-afterEach(() => {
-  while (openDbs.length) openDbs.pop()!.close();
-});
+// PGlite는 여는 데 몇 초가 걸린다. 테스트 파일마다 하나만 열어 두고, 테스트마다 표를 비워서 쓴다.
+// sessions를 CASCADE로 비우면 외래 키로 이어진 모든 표(projects, candidates, …)가 함께 비워진다.
+let shared: Promise<DB> | undefined;
+beforeAll(async () => { await (shared ??= openPglite()); }, 30_000);
+afterAll(async () => { if (shared) await (await shared).close(); shared = undefined; });
 
-export function testApp(opts: { llm?: unknown[]; search?: Record<string, SearchResult[]>; searchDelayMs?: number } = {}) {
-  const db = openDb(':memory:');
-  openDbs.push(db);
+export async function freshDb(): Promise<DB> {
+  const db = await (shared ??= openPglite());
+  await db.query('TRUNCATE sessions CASCADE');
+  return db;
+}
+
+export async function testApp(opts: { llm?: unknown[]; search?: Record<string, SearchResult[]>; searchDelayMs?: number } = {}) {
+  const db = await freshDb();
   const llm = fakeLlm(opts.llm ?? []);
   const search = fakeSearch(opts.search ?? {}, opts.searchDelayMs);
   const app = createApp({ db, llm, search });

@@ -60,7 +60,7 @@ describe('점수와 최종 선택 API', () => {
 
   /** 후보 6개 중 4개에 관심 표시. research=true면 조사까지(검색 결과 0건이라 AI 호출 없음). */
   async function setup({ research = true } = {}) {
-    const t = testApp({ llm: [{ candidates: drafts }] });
+    const t = await testApp({ llm: [{ candidates: drafts }] });
     const { body: p } = await t.agent.post('/api/projects');
     await t.agent.put(`/api/projects/${p.id}/profile`).send(profile).expect(200);
     const { body } = await t.agent.post(`/api/projects/${p.id}/candidates/generate`).expect(200);
@@ -130,7 +130,7 @@ describe('점수와 최종 선택 API', () => {
     const { agent, db, id, ids } = await setup();
     await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: scoresFor(ids) }).expect(200);
     await agent.post(`/api/projects/${id}/final`).send({ candidateId: ids[0] }).expect(200);
-    db.prepare("UPDATE projects SET brief_json = '{}' WHERE id = ?").run(id);
+    await db.query("UPDATE projects SET brief_json = '{}' WHERE id = $1", [id]);
     const changed = { ...scoresFor(ids), [ids[3]]: s(2, 2, 2) };
     const res = await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: changed });
     expect(res.body.finalCandidateId).toBeNull();
@@ -142,7 +142,7 @@ describe('점수와 최종 선택 API', () => {
     const { agent, db, id, ids } = await setup();
     await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: scoresFor(ids) }).expect(200);
     await agent.post(`/api/projects/${id}/final`).send({ candidateId: ids[0] }).expect(200);
-    db.prepare("UPDATE projects SET brief_json = '{}' WHERE id = ?").run(id);
+    await db.query("UPDATE projects SET brief_json = '{}' WHERE id = $1", [id]);
     const res = await agent.put(`/api/projects/${id}/scores`).send({ weights: { ...W3, interest: 5 }, scores: scoresFor(ids) });
     expect(res.body.finalCandidateId).toBeNull();
     expect(res.body.brief).toBeNull();
@@ -152,7 +152,7 @@ describe('점수와 최종 선택 API', () => {
     const { agent, db, id, ids } = await setup();
     await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: scoresFor(ids) }).expect(200);
     await agent.post(`/api/projects/${id}/final`).send({ candidateId: ids[0] }).expect(200);
-    db.prepare("UPDATE projects SET brief_json = '{\"title\":\"kept\"}' WHERE id = ?").run(id);
+    await db.query("UPDATE projects SET brief_json = '{\"title\":\"kept\"}' WHERE id = $1", [id]);
     const res = await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores: scoresFor(ids) });
     expect(res.status).toBe(200);
     expect(res.body.finalCandidateId).toBe(ids[0]);
