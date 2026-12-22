@@ -1,6 +1,10 @@
 import express from 'express';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import request from 'supertest';
-import { testApp } from './helpers';
+import { fakeLlm, fakeSearch, freshDb, testApp } from './helpers';
+import { createApp } from '../src/app';
 import { rateLimit } from '../src/rateLimit';
 import { errorHandler } from '../src/errors';
 
@@ -76,4 +80,43 @@ test('health는 세션 없이 200 ok', async () => {
   expect(res.status).toBe(200);
   expect(res.body).toEqual({ ok: true });
   expect(await t.db.query('SELECT * FROM sessions')).toHaveLength(0);
+});
+
+describe('배포: 화면 함께 제공, 쿠키, 없는 API', () => {
+  function webDir() {
+    const dir = mkdtempSync(join(tmpdir(), 'web-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>아이디어 공책</title>');
+    mkdirSync(join(dir, 'assets'));
+    writeFileSync(join(dir, 'assets', 'app.js'), 'console.log(1)');
+    return dir;
+  }
+  async function appWith(opts: Parameters<typeof createApp>[1]) {
+    return createApp({ db: await freshDb(), llm: fakeLlm([]), search: fakeSearch({}) }, opts);
+  }
+
+  test('staticDir가 있으면 화면 주소에 index.html을, 파일 주소에 파일을 준다', async () => {
+    const app = await appWith({ staticDir: webDir() });
+    for (const path of ['/', '/p/x/brief', '/v/abc']) {
+      const res = await request(app).get(path);
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('<title>아이디어 공책</title>');
+    }
+    const js = await request(app).get('/assets/app.js');
+    expect(js.status).toBe(200);
+    expect(js.text).toBe('console.log(1)');
+  });
+
+  test('/api/없는주소는 화면이 아니라 JSON 404', async () => {
+    const app = await appWith({ staticDir: webDir() });
+    const res = await request(app).get('/api/nope/deeper');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ code: 'NOT_FOUND', message: '없는 주소예요.' });
+  });
+
+  test('secureCookies면 프로젝트 쿠키에 Secure가 붙고, 기본은 붙지 않는다', async () => {
+    const secure = await request(await appWith({ secureCookies: true })).post('/api/projects').expect(201);
+    expect(String(secure.headers['set-cookie'])).toMatch(/; Secure/);
+    const plain = await request(await appWith({})).post('/api/projects').expect(201);
+    expect(String(plain.headers['set-cookie'])).not.toMatch(/Secure/);
+  });
 });

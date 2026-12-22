@@ -1,0 +1,24 @@
+# Render 배포 설정 (Blueprint). Render 화면에서 이 저장소를 연결하면 아래대로 웹 서비스 하나를 만든다.
+# 비밀값(sync: false)은 저장소에 넣지 않고, 처음 배포할 때 Render 화면에서 직접 입력한다.
+services:
+  - type: web
+    name: idea-notebook
+    runtime: node
+    plan: free
+    # 화면(web)을 빌드한 뒤 서버가 web/dist를 함께 제공한다. 빌드 도구(vite 등)가 devDependencies라 함께 설치한다.
+    buildCommand: npm ci --include=dev && npm run build -w web
+    startCommand: npm start -w server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.15.0
+      - key: NODE_ENV
+        value: production
+      - key: OPENROUTER_MODELS
+        value: z-ai/glm-5.3:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free
+      - key: DATABASE_URL
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
