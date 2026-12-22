@@ -63,7 +63,7 @@ describe('점수 매기기', () => {
     await user.click(button);
     const four: CriterionScores = { feasibility: 4, differentiation: 4, interest: 4 };
     expect(api.saveScores).toHaveBeenCalledWith('x', {
-      weights: { feasibility: 5, differentiation: 3, interest: 3 },
+      weights: { feasibility: 5, differentiation: 3, interest: 3, demand: 3 },
       scores: { a: four, b: four, c: four },
     });
   });
@@ -129,7 +129,7 @@ describe('점수 매기기', () => {
     const s: CriterionScores = { feasibility: 2, differentiation: 5, interest: 1 };
     vi.mocked(api.getProject).mockResolvedValue({
       ...baseView([cand('a', { scores: s })]),
-      weights: { feasibility: 1, differentiation: 4, interest: 0 },
+      weights: { feasibility: 1, differentiation: 4, interest: 0, demand: 2 },
     });
     renderAt('/p/x/scoring');
     expect(await screen.findByRole('combobox', { name: '후보a 차별성' })).toHaveValue('5');

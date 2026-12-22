@@ -16,6 +16,17 @@ export type Deps = { db: DB; llm: LlmClient; search: SearchProvider };
 
 const notFound = () => new ApiError(404, 'PROJECT_NOT_FOUND', COPY.projectNotFound);
 
+/**
+ * 기획서 근거의 수요 검증 결과를 최신 응답으로 채운다. 저장된 기획서는 바꾸지 않는다.
+ * 그래서 기획서를 만든 뒤 늦게 들어온 응답도 근거에 보이고, 이미 내린 최종 선택은 그대로다.
+ */
+function withValidation(project: ProjectView): ProjectView {
+  const result = project.finalCandidateId ? project.survey?.results[project.finalCandidateId] : undefined;
+  if (!project.brief || !result || result.responses === 0) return project;
+  const validation = { ...result, comments: project.survey!.comments.slice(0, 3) };
+  return { ...project, brief: { ...project.brief, evidence: { ...project.brief.evidence, validationStatus: 'conducted', validation } } };
+}
+
 /** 요청 body를 검증한다. 실패하면 첫 번째 오류 문구로 400을 던진다. */
 function parseBody<T>(schema: z.ZodType<T>, body: unknown, code: string): T {
   const result = schema.safeParse(body);
@@ -37,7 +48,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
   const view = async (req: Request, id: string): Promise<ProjectView> => {
     const project = req.sessionId ? await getProject(db, id, req.sessionId) : null;
     if (!project) throw notFound();
-    return project;
+    return withValidation(project);
   };
   const loadProject = (req: Request): Promise<ProjectView> => view(req, String(req.params.id));
 
@@ -139,13 +150,19 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     const keys = Object.keys(scores);
     if (keys.length !== ids.size || keys.some(k => !ids.has(k))) throw INVALID_SCORES();
 
-    const ranking = rankCandidates(interested.map(c => ({ id: c.id, scores: scores[c.id] })), weights);
+    // 수요: 링크에 있는 후보만, 응답 3명 이상일 때만 점수가 있다. 볼 때마다 최신 응답으로 계산한다.
+    const demandOf = (cid: string) => project.survey?.results[cid]?.score ?? null;
+    const ranking = rankCandidates(interested.map(c => ({ id: c.id, scores: scores[c.id], demand: demandOf(c.id) })), weights);
     const shortlist = new Set(pickShortlist(ranking));
 
     // 가중치와 점수가 저장된 것과 같으면 순위만 다시 보는 것이다. 최종 선택과 기획서를 지운다면 사용자가 고친 기획서가 사라진다.
     const same = (a: object, b: object) => (Object.keys(a) as (keyof typeof a)[]).every(k => a[k] === b[k]);
     const unchanged = same(weights, project.weights) && interested.every(c => c.scores !== null && same(scores[c.id], c.scores));
     if (unchanged) {
+      // 입력은 그대로지만 그 사이 들어온 응답으로 순위가 바뀌었을 수 있다. 상위 표시만 고치고 최종 선택과 기획서는 지킨다.
+      for (const c of project.candidates) {
+        if (c.shortlisted !== shortlist.has(c.id)) await updateCandidate(db, c.id, { shortlisted: shortlist.has(c.id) });
+      }
       res.json({ ...(await view(req, project.id)), ranking });
       return;
     }

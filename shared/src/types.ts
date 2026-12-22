@@ -1,6 +1,8 @@
 export type CriterionKey = 'feasibility' | 'differentiation' | 'interest';
 export type CriterionScores = Record<CriterionKey, number>; // 1–5 정수
-export type Weights = Record<CriterionKey, number>; // 0–5 정수
+/** 가중치 기준: 사용자가 점수를 매기는 세 기준 + 응답으로 계산하는 수요 */
+export type WeightKey = CriterionKey | 'demand';
+export type Weights = Record<WeightKey, number>; // 0–5 정수
 export type QuestionKey = 'recentHassle' | 'appRegret' | 'repeatInefficiency' | 'interests';
 
 export type Constraints = {
@@ -31,7 +33,7 @@ export type Candidate = {
   research: Research | null;
 };
 
-export type ValidationStatus = 'not_conducted';
+export type ValidationStatus = 'not_conducted' | 'conducted';
 
 export type Brief = {
   title: string;
@@ -40,7 +42,12 @@ export type Brief = {
   differentiation: string;
   scope: string[];
   schedule: { week: number; task: string }[];
-  evidence: { competitors: Competitor[]; validationStatus: ValidationStatus };
+  evidence: {
+    competitors: Competitor[];
+    validationStatus: ValidationStatus;
+    /** 실시했을 때만. 저장하지 않고 화면을 열 때 최신 응답으로 채운다. */
+    validation?: DemandResult & { comments: string[] };
+  };
 };
 
 export type ProjectStep = 'profile' | 'candidates' | 'research' | 'scoring' | 'brief';

@@ -7,6 +7,7 @@ import '../print.css';
 
 const VALIDATION_TEXT: Record<ValidationStatus, string> = {
   not_conducted: COPY.validationNotConducted,
+  conducted: COPY.validationConducted,
 };
 
 const SCHEDULE_FORMAT_ERROR = '일정은 한 줄에 "1주차: 할 일"처럼 적어 주세요.';

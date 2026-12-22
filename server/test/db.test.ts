@@ -27,6 +27,6 @@ describe('DB 어댑터', () => {
     const sid = await createSession(db);
     const p = await createProject(db, sid);
     const view = await getProject(db, p.id, sid);
-    expect(view?.weights).toEqual({ feasibility: 3, differentiation: 3, interest: 3 });
+    expect(view?.weights).toEqual({ feasibility: 3, differentiation: 3, interest: 3, demand: 3 });
   });
 });

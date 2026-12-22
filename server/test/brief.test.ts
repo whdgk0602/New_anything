@@ -1,4 +1,5 @@
-import type { Candidate } from '@idea/shared';
+import type { Candidate, DemandAnswer } from '@idea/shared';
+import request from 'supertest';
 import { researchAll, testApp } from './helpers';
 
 const profile = {
@@ -6,7 +7,7 @@ const profile = {
   experience: 'React 경험', constraints: { periodWeeks: 8, budgetKrw: 0, skills: ['React'], skillLevel: 'intermediate' },
 };
 const drafts = Array.from({ length: 6 }, (_, i) => ({ title: `후보${i + 1}`, problem: `문제${i + 1}`, target: '대학생' }));
-const W3 = { feasibility: 3, differentiation: 3, interest: 3 };
+const W3 = { feasibility: 3, differentiation: 3, interest: 3, demand: 3 };
 const goodBrief = { problem: 'p', target: 't', differentiation: 'd', scope: ['기능1'], schedule: [{ week: 1, task: '설계' }] };
 
 /** 프로필 → 후보 6개 → 관심 3개 → 조사(후보1만 검색 결과 1건) → 점수 → 후보1 최종 선택 */
@@ -24,7 +25,7 @@ async function projectAtFinal(briefResponse: unknown, { final = true } = {}) {
   const scores = { [ids[0]]: { feasibility: 5, differentiation: 5, interest: 5 }, [ids[1]]: { feasibility: 3, differentiation: 3, interest: 3 }, [ids[2]]: { feasibility: 1, differentiation: 1, interest: 1 } };
   await t.agent.put(`/api/projects/${p.id}/scores`).send({ weights: W3, scores }).expect(200);
   if (final) await t.agent.post(`/api/projects/${p.id}/final`).send({ candidateId: ids[0] }).expect(200);
-  return { ...t, id: p.id as string };
+  return { ...t, id: p.id as string, ids };
 }
 
 test('근거와 검증 상태는 코드가 채우고 제목은 최종 후보 제목이다', async () => {
@@ -90,4 +91,48 @@ test('기획서가 없으면 PUT은 400, 형식이 틀리면 400', async () => {
   const bad = await agent.put(`/api/projects/${id}/brief`).send({ ...goodBrief, scope: [] });
   expect(bad.status).toBe(400);
   expect(bad.body.code).toBe('INVALID_BRIEF');
+});
+
+describe('수요 검증 결과', () => {
+  type T = Awaited<ReturnType<typeof projectAtFinal>>;
+  const yes = { experienced: true, wouldUse: 'yes' as const };
+  const maybe = { experienced: false, wouldUse: 'maybe' as const };
+  /** 서로 다른 브라우저에서 응답한다. 최종 후보(ids[0])에는 first, 나머지에는 yes. */
+  async function respond(t: T, first: DemandAnswer[], comments: string[] = []) {
+    const { body } = await t.agent.post(`/api/projects/${t.id}/survey`).expect(200);
+    for (const [i, a] of first.entries()) {
+      await request(t.app).post(`/api/surveys/${body.survey.id}/responses`)
+        .send({ answers: { [t.ids[0]]: a, [t.ids[1]]: yes, [t.ids[2]]: yes }, comment: comments[i] ?? '' }).expect(201);
+    }
+  }
+
+  test('최종 후보에 응답이 있으면 근거가 실시로 바뀌고 숫자와 최신 의견 3개를 보여준다', async () => {
+    const t = await projectAtFinal(goodBrief);
+    await respond(t, [yes, yes, maybe, yes], ['의견1', '의견2', '', '의견4']);
+    const res = await t.agent.post(`/api/projects/${t.id}/brief/generate`).expect(200);
+    expect(res.body.brief.evidence.validationStatus).toBe('conducted');
+    expect(res.body.brief.evidence.validation).toEqual({
+      responses: 4, experienced: 3, yes: 3, maybe: 1, no: 0, score: 4.5, comments: ['의견4', '의견2', '의견1'],
+    });
+  });
+
+  test('기획서를 만든 뒤 들어온 응답도 근거에 반영되고, 저장된 기획서와 최종 선택은 그대로다', async () => {
+    const t = await projectAtFinal(goodBrief);
+    const made = await t.agent.post(`/api/projects/${t.id}/brief/generate`).expect(200);
+    expect(made.body.brief.evidence.validationStatus).toBe('not_conducted');
+    await respond(t, [yes]);
+    const res = await t.agent.get(`/api/projects/${t.id}`).expect(200);
+    expect(res.body.brief.evidence.validationStatus).toBe('conducted');
+    expect(res.body.brief.evidence.validation.responses).toBe(1);
+    expect(res.body.finalCandidateId).toBe(t.ids[0]);
+    const [row] = await t.db.query<{ brief_json: { evidence: unknown } }>('SELECT brief_json FROM projects WHERE id = $1', [t.id]);
+    expect(row.brief_json.evidence).toEqual({ competitors: made.body.brief.evidence.competitors, validationStatus: 'not_conducted' });
+  });
+
+  test('링크는 있지만 응답이 없으면 미실시 그대로', async () => {
+    const t = await projectAtFinal(goodBrief);
+    await respond(t, []);
+    const res = await t.agent.post(`/api/projects/${t.id}/brief/generate`).expect(200);
+    expect(res.body.brief.evidence).toEqual({ competitors: expect.any(Array), validationStatus: 'not_conducted' });
+  });
 });

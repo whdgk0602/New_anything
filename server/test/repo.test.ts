@@ -9,7 +9,7 @@ test('createProject는 기본 가중치와 profile 단계로 시작한다', asyn
   const sid = await createSession(d);
   const p = await createProject(d, sid);
   expect(p.step).toBe('profile');
-  expect(p.weights).toEqual({ feasibility: 3, differentiation: 3, interest: 3 });
+  expect(p.weights).toEqual({ feasibility: 3, differentiation: 3, interest: 3, demand: 3 });
   expect((await getProject(d, p.id, sid))!.candidates).toEqual([]);
 });
 

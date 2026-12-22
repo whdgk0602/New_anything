@@ -1,38 +1,50 @@
-import type { Candidate } from '@idea/shared';
+import type { Candidate, DemandAnswer } from '@idea/shared';
+import request from 'supertest';
 import { researchAll, testApp } from './helpers';
 import { pickShortlist, rankCandidates } from '../src/flow/scoring';
 
-const W3 = { feasibility: 3, differentiation: 3, interest: 3 };
+const W3 = { feasibility: 3, differentiation: 3, interest: 3, demand: 3 };
 
 describe('rankCandidates', () => {
   test('가중 평균으로 순위를 매긴다', () => {
     const r = rankCandidates([
-      { id: 'a', scores: { feasibility: 5, differentiation: 1, interest: 1 } },
-      { id: 'b', scores: { feasibility: 1, differentiation: 5, interest: 5 } },
-    ], { feasibility: 5, differentiation: 0, interest: 0 });
+      { id: 'a', scores: { feasibility: 5, differentiation: 1, interest: 1 }, demand: null },
+      { id: 'b', scores: { feasibility: 1, differentiation: 5, interest: 5 }, demand: null },
+    ], { feasibility: 5, differentiation: 0, interest: 0, demand: 0 });
     expect(r).toEqual([{ id: 'a', total: 5 }, { id: 'b', total: 1 }]);
   });
 
   test('소수 둘째 자리에서 반올림한다', () => {
-    const r = rankCandidates([{ id: 'a', scores: { feasibility: 5, differentiation: 4, interest: 4 } }], W3);
+    const r = rankCandidates([{ id: 'a', scores: { feasibility: 5, differentiation: 4, interest: 4 }, demand: null }], W3);
     expect(r[0].total).toBe(4.33);
   });
 
   test('동점이면 관심도가 높은 쪽이 앞', () => {
     const r = rankCandidates([
-      { id: 'a', scores: { feasibility: 4, differentiation: 4, interest: 2 } },
-      { id: 'b', scores: { feasibility: 2, differentiation: 4, interest: 4 } },
+      { id: 'a', scores: { feasibility: 4, differentiation: 4, interest: 2 }, demand: null },
+      { id: 'b', scores: { feasibility: 2, differentiation: 4, interest: 4 }, demand: null },
     ], W3);
     expect(r.map(x => x.id)).toEqual(['b', 'a']);
   });
 
   test('완전히 같으면 입력 순서를 지킨다', () => {
     const s = { feasibility: 3, differentiation: 3, interest: 3 };
-    expect(rankCandidates([{ id: 'x', scores: s }, { id: 'y', scores: s }], W3).map(r => r.id)).toEqual(['x', 'y']);
+    expect(rankCandidates([{ id: 'x', scores: s, demand: null }, { id: 'y', scores: s, demand: null }], W3).map(r => r.id)).toEqual(['x', 'y']);
+  });
+
+  test('수요가 null인 후보는 수요 기준을 빼고 계산한다', () => {
+    const s4 = { feasibility: 4, differentiation: 4, interest: 4 };
+    const r = rankCandidates([{ id: 'a', scores: s4, demand: null }, { id: 'b', scores: s4, demand: 5 }], W3);
+    expect(r).toEqual([{ id: 'b', total: 4.25 }, { id: 'a', total: 4 }]);
+  });
+
+  test('가중치가 모두 0이면 포함된 기준의 단순 평균(수요 포함)', () => {
+    const r = rankCandidates([{ id: 'a', scores: { feasibility: 1, differentiation: 2, interest: 3 }, demand: 4 }], { feasibility: 0, differentiation: 0, interest: 0, demand: 0 });
+    expect(r[0].total).toBe(2.5);
   });
 
   test('가중치가 모두 0이면 단순 평균', () => {
-    expect(rankCandidates([{ id: 'a', scores: { feasibility: 1, differentiation: 2, interest: 3 } }], { feasibility: 0, differentiation: 0, interest: 0 })[0].total).toBe(2);
+    expect(rankCandidates([{ id: 'a', scores: { feasibility: 1, differentiation: 2, interest: 3 }, demand: null }], { feasibility: 0, differentiation: 0, interest: 0, demand: 0 })[0].total).toBe(2);
   });
 });
 
@@ -159,5 +171,63 @@ describe('점수와 최종 선택 API', () => {
     expect(res.body.brief).toEqual({ title: 'kept' });
     expect(res.body.step).toBe('brief');
     expect(res.body.ranking.map((r: { id: string }) => r.id)).toEqual(ids);
+  });
+
+  describe('수요 반영', () => {
+    const yes = { experienced: true, wouldUse: 'yes' as const };
+    const no = { experienced: false, wouldUse: 'no' as const };
+    /** 링크를 만들고, 서로 다른 브라우저에서 같은 응답을 n번 넣는다. */
+    async function surveyWith(t: Awaited<ReturnType<typeof setup>>, answers: Record<string, DemandAnswer>, n = 3) {
+      const { body } = await t.agent.post(`/api/projects/${t.id}/survey`).expect(200);
+      for (let i = 0; i < n; i++) await request(t.app).post(`/api/surveys/${body.survey.id}/responses`).send({ answers }).expect(201);
+    }
+
+    test('응답 3명 이상이면 순위에 수요가 들어가 상위 후보가 바뀌고, 최종 선택은 지킨다', async () => {
+      const t = await setup();
+      const { agent, id, ids } = t;
+      const W = { ...W3, demand: 5 };
+      const first = await agent.put(`/api/projects/${id}/scores`).send({ weights: W, scores: scoresFor(ids) }).expect(200);
+      expect(first.body.ranking.map((r: { id: string }) => r.id)).toEqual(ids); // 아직 응답이 없어 수요는 빠진다
+      await agent.post(`/api/projects/${id}/final`).send({ candidateId: ids[0] }).expect(200);
+
+      await surveyWith(t, { [ids[0]]: yes, [ids[1]]: yes, [ids[2]]: no, [ids[3]]: yes });
+      const res = await agent.put(`/api/projects/${id}/scores`).send({ weights: W, scores: scoresFor(ids) }).expect(200);
+      // ids[2]: (9+9+9+5)/14=2.29, ids[3]: (3+3+3+25)/14=2.43 → 순서가 뒤집힌다
+      expect(res.body.ranking).toEqual([
+        { id: ids[0], total: 5 }, { id: ids[1], total: 4.36 }, { id: ids[3], total: 2.43 }, { id: ids[2], total: 2.29 },
+      ]);
+      const shortlisted = res.body.candidates.filter((c: Candidate) => c.shortlisted).map((c: Candidate) => c.id);
+      expect(shortlisted).toEqual([ids[0], ids[1], ids[3]]);
+      expect(res.body.finalCandidateId).toBe(ids[0]);
+    });
+
+    test('응답이 3명 미만이면 순위에 넣지 않는다', async () => {
+      const t = await setup();
+      await surveyWith(t, { [t.ids[0]]: no, [t.ids[1]]: no, [t.ids[2]]: no, [t.ids[3]]: yes }, 2);
+      const res = await t.agent.put(`/api/projects/${t.id}/scores`).send({ weights: W3, scores: scoresFor(t.ids) }).expect(200);
+      expect(res.body.ranking.map((r: { total: number }) => r.total)).toEqual([5, 4, 3, 1]);
+    });
+
+    test('링크에 없는 후보는 수요 없이 계산된다', async () => {
+      const t = await setup();
+      const { agent, id, ids, otherId } = t;
+      await surveyWith(t, { [ids[0]]: yes, [ids[1]]: yes, [ids[2]]: yes, [ids[3]]: yes });
+      // 링크를 만든 뒤 관심 후보를 바꾼다: ids[3] 대신 otherId
+      await agent.patch(`/api/candidates/${ids[3]}`).send({ interested: false }).expect(200);
+      await agent.patch(`/api/candidates/${otherId}`).send({ interested: true }).expect(200);
+      await researchAll(agent, id);
+      const scores = { [ids[0]]: s(1, 1, 1), [ids[1]]: s(1, 1, 1), [ids[2]]: s(1, 1, 1), [otherId]: s(3, 3, 3) };
+      const res = await agent.put(`/api/projects/${id}/scores`).send({ weights: W3, scores }).expect(200);
+      // 링크 후보는 수요 5가 더해져 (9+15)/12=2, otherId는 수요 없이 기존 세 기준만으로 3
+      expect(res.body.ranking).toEqual([
+        { id: otherId, total: 3 }, { id: ids[0], total: 2 }, { id: ids[1], total: 2 }, { id: ids[2], total: 2 },
+      ]);
+    });
+
+    test('가중치에 demand가 빠지면 400', async () => {
+      const { agent, id, ids } = await setup();
+      const res = await agent.put(`/api/projects/${id}/scores`).send({ weights: { feasibility: 3, differentiation: 3, interest: 3 }, scores: scoresFor(ids) });
+      expect(res.status).toBe(400);
+    });
   });
 });

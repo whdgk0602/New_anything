@@ -13,10 +13,14 @@ export const CRITERIA: { key: CriterionKey; label: string }[] = [
   { key: 'interest', label: '본인 관심도' },
 ];
 
-export const DEFAULT_WEIGHTS: Weights = { feasibility: 3, differentiation: 3, interest: 3 };
+export const DEFAULT_WEIGHTS: Weights = { feasibility: 3, differentiation: 3, interest: 3, demand: 3 };
+
+/** 수요는 사용자가 입력하지 않고 응답으로 계산하는 기준이다. */
+export const DEMAND_LABEL = '수요';
 
 export const COPY = {
   validationNotConducted: '실제 사용자 검증: 미실시',
+  validationConducted: '실제 사용자 검증: 실시',
   aiUnavailable: 'AI 응답이 지연되고 있어요. 잠시 후 다시 시도해 주세요.',
   noCompetitors: '비슷한 서비스를 찾지 못했어요',
   projectNotFound: '진행 중인 기록을 찾을 수 없어요',

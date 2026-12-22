@@ -18,7 +18,7 @@ export const emptyProjectView: ProjectView = {
   id: 'x',
   step: 'profile',
   profile: null,
-  weights: { feasibility: 3, differentiation: 3, interest: 3 },
+  weights: { feasibility: 3, differentiation: 3, interest: 3, demand: 3 },
   finalCandidateId: null,
   brief: null,
   createdAt: '2026-12-19T00:00:00Z',
