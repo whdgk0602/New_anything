@@ -141,4 +141,56 @@ describe('점수 매기기', () => {
     renderAt('/p/x/scoring');
     expect(await screen.findByRole('link', { name: '후보 고르러 가기' })).toHaveAttribute('href', '/p/x/candidates');
   });
+
+  describe('수요', () => {
+    const withSurvey = (): ProjectView => ({
+      ...baseView(),
+      survey: {
+        id: 's1', closed: false, candidateIds: ['a', 'b'], respondents: 5, comments: [],
+        results: {
+          a: { responses: 5, experienced: 4, yes: 3, maybe: 1, no: 1, score: 4.3 },
+          b: { responses: 2, experienced: 1, yes: 1, maybe: 0, no: 1, score: null },
+        },
+      },
+    });
+
+    test('수요 칸은 점수, 응답 부족, 검증 안 함을 구분해 보여준다', async () => {
+      vi.mocked(api.getProject).mockResolvedValue(withSurvey());
+      renderAt('/p/x/scoring');
+      expect(await screen.findByRole('columnheader', { name: '수요' })).toBeInTheDocument();
+      const row = (title: string) => screen.getByRole('row', { name: new RegExp(`^${title}`) });
+      expect(within(row('후보a')).getByText('4.3점 (응답 5명)')).toBeInTheDocument();
+      expect(within(row('후보b')).getByText('응답 2명 · 아직 반영 안 함')).toBeInTheDocument();
+      expect(within(row('후보c')).getByText('검증 안 함')).toBeInTheDocument();
+    });
+
+    test('수요 가중치를 보내고, 수요 칸이 비어 있어도 순위 보기는 켜진다', async () => {
+      vi.mocked(api.saveScores).mockResolvedValue(rankedResponse());
+      const { user } = renderAt('/p/x/scoring');
+      fireEvent.change(await screen.findByRole('slider', { name: '수요 가중치' }), { target: { value: '5' } });
+      await fillAll(user);
+      const button = screen.getByRole('button', { name: '순위 보기' });
+      expect(button).toBeEnabled();
+      await user.click(button);
+      expect(vi.mocked(api.saveScores).mock.calls[0][1].weights).toEqual({ feasibility: 3, differentiation: 3, interest: 3, demand: 5 });
+    });
+
+    test('수요 가중치를 바꾸면 이전 순위를 지운다', async () => {
+      vi.mocked(api.saveScores).mockResolvedValue(rankedResponse());
+      const { user } = renderAt('/p/x/scoring');
+      await screen.findByRole('button', { name: '순위 보기' });
+      await fillAll(user);
+      await user.click(screen.getByRole('button', { name: '순위 보기' }));
+      expect(await screen.findByRole('list', { name: '순위' })).toBeInTheDocument();
+      fireEvent.change(screen.getByRole('slider', { name: '수요 가중치' }), { target: { value: '1' } });
+      expect(screen.queryByRole('list', { name: '순위' })).not.toBeInTheDocument();
+    });
+
+    test('점수 화면에서도 응답 링크 패널을 보여준다', async () => {
+      vi.mocked(api.getProject).mockResolvedValue(withSurvey());
+      renderAt('/p/x/scoring');
+      expect(await screen.findByRole('heading', { name: '실제 반응 모으기' })).toBeInTheDocument();
+      expect(screen.getByText('응답 5명')).toBeInTheDocument();
+    });
+  });
 });

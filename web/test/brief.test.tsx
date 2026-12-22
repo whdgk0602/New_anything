@@ -140,4 +140,26 @@ describe('기획서', () => {
     renderAt('/p/x/brief');
     expect(await screen.findByRole('link', { name: '점수 매기러 가기' })).toHaveAttribute('href', '/p/x/scoring');
   });
+
+  test('검증을 실시했으면 응답 수, 항목별 수, 의견을 보여준다', async () => {
+    const validation = { responses: 5, experienced: 4, yes: 3, maybe: 1, no: 1, score: 3.8, comments: ['꼭 필요해요', '알림이 있으면 좋겠어요'] };
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief(brief({
+      evidence: { competitors: [], validationStatus: 'conducted', validation },
+    })));
+    renderAt('/p/x/brief');
+    expect(await screen.findByText('실제 사용자 검증: 응답 5명')).toBeInTheDocument();
+    expect(screen.getByText('겪어봤다 4명 · 쓰겠다 3명 · 아마도 1명 · 안 쓰겠다 1명')).toBeInTheDocument();
+    const comments = screen.getByRole('list', { name: '응답자 의견' });
+    expect(comments).toHaveTextContent('꼭 필요해요');
+    expect(comments).toHaveTextContent('알림이 있으면 좋겠어요');
+    expect(screen.queryByText('실제 사용자 검증: 미실시')).not.toBeInTheDocument();
+  });
+
+  test('미실시면 응답 숫자와 의견 목록이 없다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+    renderAt('/p/x/brief');
+    expect(await screen.findByText('실제 사용자 검증: 미실시')).toBeInTheDocument();
+    expect(screen.queryByText(/겪어봤다/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: '응답자 의견' })).not.toBeInTheDocument();
+  });
 });

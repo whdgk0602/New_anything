@@ -1,13 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { CRITERIA, type Candidate, type CriterionKey, type CriterionScores, type ProjectView, type Weights } from '@idea/shared';
+import { CRITERIA, DEMAND_LABEL, type Candidate, type CriterionKey, type CriterionScores, type ProjectView, type WeightKey, type Weights } from '@idea/shared';
 import { chooseFinal, generateBrief, getProject, saveScores, type Ranking } from '../api';
 import { ErrorBox } from '../components/ErrorBox';
+import { SurveyPanel } from '../components/SurveyPanel';
 
 /** 아직 고르지 않은 칸은 0. 서버로 보낼 때는 1~5만 남는다. */
 type Draft = Record<string, Record<CriterionKey, number>>;
 
 const EMPTY_ROW: Record<CriterionKey, number> = { feasibility: 0, differentiation: 0, interest: 0 };
+
+/** 가중치 슬라이더: 직접 매기는 세 기준 + 응답으로 계산하는 수요 */
+const WEIGHT_ITEMS: { key: WeightKey; label: string }[] = [...CRITERIA, { key: 'demand', label: DEMAND_LABEL }];
+
+/** 수요 칸 문구. 응답 3명 이상이면 점수, 아니면 응답 수, 링크에 없으면 검증 안 함. */
+function demandText(view: ProjectView, cid: string): string {
+  const result = view.survey?.results[cid];
+  if (!result) return '검증 안 함';
+  if (result.score === null) return `응답 ${result.responses}명 · 아직 반영 안 함`;
+  return `${result.score}점 (응답 ${result.responses}명)`;
+}
 
 function draftFrom(candidates: Candidate[]): Draft {
   return Object.fromEntries(candidates.map(c => [c.id, c.scores ? { ...c.scores } : { ...EMPTY_ROW }]));
@@ -58,7 +70,7 @@ export function ScoringPage() {
     setDraft(d => ({ ...d, [cid]: { ...d[cid], [key]: value } }));
     setRanking(null); // 점수가 바뀌면 이전 순위는 근거가 다르다
   };
-  const setWeight = (key: CriterionKey, value: number) => {
+  const setWeight = (key: WeightKey, value: number) => {
     setWeights(w => (w ? { ...w, [key]: value } : w));
     setRanking(null);
   };
@@ -93,11 +105,11 @@ export function ScoringPage() {
   return (
     <section className="scoring">
       <h1>점수 매기기</h1>
-      <p className="hint">나에게 중요한 기준일수록 가중치를 높이고, 후보마다 1~5점을 매겨 주세요.</p>
+      <p className="hint">나에게 중요한 기준일수록 가중치를 높이고, 후보마다 1~5점을 매겨 주세요. 수요는 응답으로 자동 계산돼요.</p>
 
       <fieldset className="weights">
         <legend>기준별 가중치</legend>
-        {CRITERIA.map(k => (
+        {WEIGHT_ITEMS.map(k => (
           <label key={k.key} className="weight">
             <span>{k.label}</span>
             <input
@@ -125,6 +137,7 @@ export function ScoringPage() {
                   {k.label}
                 </th>
               ))}
+              <th scope="col">{DEMAND_LABEL}</th>
             </tr>
           </thead>
           <tbody>
@@ -151,6 +164,7 @@ export function ScoringPage() {
                     )}
                   </td>
                 ))}
+                <td className="demand">{demandText(view, c.id)}</td>
               </tr>
             ))}
           </tbody>
@@ -187,6 +201,7 @@ export function ScoringPage() {
 
       {busy !== null && busy !== 'rank' && <p className="hint" aria-live="polite">기획서 초안을 쓰고 있어요…</p>}
       <ErrorBox error={error} />
+      <SurveyPanel view={view} onChange={setView} />
     </section>
   );
 }

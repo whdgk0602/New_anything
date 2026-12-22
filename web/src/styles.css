@@ -285,6 +285,14 @@ a.btn-primary { display: inline-block; text-decoration: none; color: var(--ink);
 .survey-item dd { margin: 0; }
 .radio-row { display: flex; flex-wrap: wrap; gap: 0.4em 1em; align-items: center; margin-top: 0.5em; }
 .radio-question { flex-basis: 100%; font-weight: 600; }
-.radio-row label { display: inline-flex; gap: 0.3em; align-items: center; min-height: 2em; cursor: pointer; }
+.radio-row label { display: inline-flex; gap: 0.3em; align-items: center; min-height: 2em; white-space: nowrap; cursor: pointer; }
 .survey-comment { display: flex; flex-direction: column; gap: 0.3em; margin: 0 0 1em; font-weight: 600; }
 .survey-comment textarea { font: inherit; font-weight: 400; padding: 0.5em; border: 1px solid var(--pencil); }
+
+/* 수요 칸(읽기 전용)과 기획서의 검증 결과 */
+.score-table td.demand { font-size: var(--step--1); color: var(--pencil); min-width: 9em; padding-top: 0.85em; }
+.validation-result { margin-top: 0.5em; }
+.validation-result .validation { margin-bottom: 0; }
+.validation-counts { margin: 0.4em 0 0; }
+.validation-comments { margin: 0.4em 0 0; padding-left: 1.2em; color: var(--pencil); }
+.validation-comments li { margin-bottom: 0.2em; }

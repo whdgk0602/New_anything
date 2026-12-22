@@ -222,8 +222,27 @@ export function BriefPage() {
             ))}
           </ul>
         )}
-        <p className="validation">{VALIDATION_TEXT[brief.evidence.validationStatus]}</p>
+        {brief.evidence.validation ? (
+          <Validation v={brief.evidence.validation} />
+        ) : (
+          <p className="validation">{VALIDATION_TEXT[brief.evidence.validationStatus]}</p>
+        )}
       </section>
     </article>
+  );
+}
+
+/** 수요 검증 결과. 응답 수와 항목별 수, 응답자 의견(최대 3개). */
+function Validation({ v }: { v: NonNullable<Brief['evidence']['validation']> }) {
+  return (
+    <div className="validation-result">
+      <p className="validation">실제 사용자 검증: 응답 {v.responses}명</p>
+      <p className="validation-counts">겪어봤다 {v.experienced}명 · 쓰겠다 {v.yes}명 · 아마도 {v.maybe}명 · 안 쓰겠다 {v.no}명</p>
+      {v.comments.length > 0 && (
+        <ul className="validation-comments" aria-label="응답자 의견">
+          {v.comments.map((c, i) => <li key={i}>{c}</li>)}
+        </ul>
+      )}
+    </div>
   );
 }

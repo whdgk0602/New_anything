@@ -26,4 +26,8 @@
   .competitors a { color: #000; text-decoration: none; }
   .print-url { display: inline; font-size: 8pt; color: #444; word-break: break-all; }
   .validation { border-color: #000; }
+  .validation-result { margin-top: 1mm; break-inside: avoid; }
+  .validation-counts { margin-top: 1mm; }
+  .validation-comments { margin: 1mm 0 0; font-size: 8.5pt; color: #222; }
+  .validation-comments li { margin-bottom: 0.6mm; }
 }
