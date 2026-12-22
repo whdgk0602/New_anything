@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CRITERIA, DEMAND_LABEL, type Candidate, type CriterionKey, type CriterionScores, type ProjectView, type WeightKey, type Weights } from '@idea/shared';
 import { chooseFinal, generateBrief, getProject, saveScores, type Ranking } from '../api';
 import { ErrorBox } from '../components/ErrorBox';
 import { SurveyPanel } from '../components/SurveyPanel';
+import { Working } from '../components/Working';
 
 /** 아직 고르지 않은 칸은 0. 서버로 보낼 때는 1~5만 남는다. */
 type Draft = Record<string, Record<CriterionKey, number>>;
@@ -49,16 +50,17 @@ export function ScoringPage() {
   useEffect(load, [id]);
 
   if (loadError) return <ErrorBox error={loadError} onRetry={load} />;
-  if (!view || !weights) return <p className="hint">불러오는 중…</p>;
+  if (!view || !weights) return <p className="sub">불러오는 중…</p>;
 
   const rows = view.candidates.filter(c => c.interested);
   if (rows.length === 0 || rows.some(c => c.research === null)) {
     return (
-      <section className="scoring">
+      <section className="stack">
         <h1>점수 매기기</h1>
-        <p>
-          먼저 관심 후보의 비슷한 서비스를 찾아 주세요. <Link to={`/p/${id}/candidates`}>후보 고르러 가기</Link>
-        </p>
+        <div className="sheet grid-paper empty">
+          <p>먼저 관심 후보의 비슷한 서비스를 찾아 주세요.</p>
+          <Link className="btn btn-secondary" to={`/p/${id}/candidates`}>후보 고르러 가기</Link>
+        </div>
       </section>
     );
   }
@@ -103,32 +105,40 @@ export function ScoringPage() {
   }
 
   return (
-    <section className="scoring">
-      <h1>점수 매기기</h1>
-      <p className="hint">나에게 중요한 기준일수록 가중치를 높이고, 후보마다 1~5점을 매겨 주세요. 수요는 응답으로 자동 계산돼요.</p>
+    <section className="stack">
+      <div className="page-head">
+        <h1>점수 매기기</h1>
+        <p className="sub">나에게 중요한 기준일수록 가중치를 높이고, 후보마다 1~5점을 매겨 주세요. 수요는 응답으로 자동 계산돼요.</p>
+      </div>
 
-      <fieldset className="weights">
-        <legend>기준별 가중치</legend>
-        {WEIGHT_ITEMS.map(k => (
-          <label key={k.key} className="weight">
-            <span>{k.label}</span>
-            <input
-              type="range"
-              min={0}
-              max={5}
-              step={1}
-              aria-label={`${k.label} 가중치`}
-              value={weights[k.key]}
-              disabled={busy !== null}
-              onChange={e => setWeight(k.key, Number(e.target.value))}
-            />
-            <output>{weights[k.key]}</output>
-          </label>
-        ))}
+      <fieldset className="sheet weights">
+        <legend className="h2">기준별 가중치</legend>
+        <div className="weight-grid">
+          {WEIGHT_ITEMS.map(k => (
+            <label key={k.key} className="weight">
+              <span className="weight-head">
+                <span>{k.label}</span>
+                <output className="num">{weights[k.key]}</output>
+              </span>
+              <input
+                type="range"
+                className="range"
+                min={0}
+                max={5}
+                step={1}
+                aria-label={`${k.label} 가중치`}
+                value={weights[k.key]}
+                style={{ '--v': `${(weights[k.key] / 5) * 100}%` } as CSSProperties}
+                disabled={busy !== null}
+                onChange={e => setWeight(k.key, Number(e.target.value))}
+              />
+            </label>
+          ))}
+        </div>
       </fieldset>
 
-      <div className="table-wrap">
-        <table className="score-table">
+      <div className="sheet score-wrap">
+        <table className="score">
           <thead>
             <tr>
               <th scope="col">후보</th>
@@ -143,65 +153,92 @@ export function ScoringPage() {
           <tbody>
             {rows.map(c => (
               <tr key={c.id}>
-                <th scope="row">{c.title}</th>
+                <th scope="row">
+                  <span className="idea">{c.title}</span>
+                </th>
                 {CRITERIA.map(k => (
-                  <td key={k.key}>
-                    <select
-                      aria-label={`${c.title} ${k.label}`}
-                      value={String(draft[c.id]?.[k.key] ?? 0)}
+                  <td key={k.key} data-label={k.label}>
+                    <ScorePicker
+                      name={`${c.id}-${k.key}`}
+                      label={`${c.title} ${k.label}`}
+                      value={draft[c.id]?.[k.key] ?? 0}
                       disabled={busy !== null}
-                      onChange={e => setScore(c.id, k.key, Number(e.target.value))}
-                    >
-                      <option value="0">-</option>
-                      {[1, 2, 3, 4, 5].map(n => (
-                        <option key={n} value={String(n)}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={v => setScore(c.id, k.key, v)}
+                    />
                     {k.key === 'differentiation' && (
-                      <span className="ref">비슷한 서비스 {c.research!.competitors.length}개</span>
+                      <span className="ref small sub">비슷한 서비스 {c.research!.competitors.length}개</span>
                     )}
                   </td>
                 ))}
-                <td className="demand">{demandText(view, c.id)}</td>
+                <td className="demand num" data-label={DEMAND_LABEL}>{demandText(view, c.id)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      <div className="actions">
-        <button type="button" className="btn-primary" disabled={!complete || busy !== null} onClick={rank}>
+      <div className="actions-end">
+        {!complete && <p className="sub">모든 칸에 점수를 매기면 순위를 볼 수 있어요.</p>}
+        <button type="button" className={ranking ? 'btn btn-secondary btn-block-sm' : 'btn btn-primary btn-block-sm'} disabled={!complete || busy !== null} onClick={rank}>
           순위 보기
         </button>
-        {!complete && <p className="count">모든 칸에 점수를 매기면 순위를 볼 수 있어요.</p>}
       </div>
 
       {ranking && (
-        <ol className="ranking" aria-label="순위">
-          {ranking.map(r => {
-            const c = byId.get(r.id);
-            if (!c) return null;
-            return (
-              <li key={r.id} className={c.shortlisted ? 'rank top' : 'rank'}>
-                <span className="rank-title">{c.title}</span>
-                <span className="rank-total">{r.total}점</span>
-                {c.shortlisted && <span className="badge">상위 후보</span>}
-                {c.shortlisted && (
-                  <button type="button" className="btn-plain" disabled={busy !== null} onClick={() => pick(c.id)}>
-                    이 아이디어로 정하기
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+        <section className="stack ranking-section" aria-labelledby="ranking-title">
+          <h2 id="ranking-title" className="h2">순위</h2>
+          <ol className="ranking" aria-label="순위">
+            {ranking.map((r, i) => {
+              const c = byId.get(r.id);
+              if (!c) return null;
+              return (
+                <li key={r.id} className={c.shortlisted ? 'sheet rank top' : 'sheet rank'}>
+                  <span className="idea rank-title"><span>{c.title}</span></span>
+                  <span className="rank-meter">
+                    <span className="rank-no num">{i + 1}위</span>
+                    <span className="rank-bar" aria-hidden="true">
+                      <span style={{ width: `${Math.min(100, (r.total / 5) * 100)}%` }} />
+                    </span>
+                    <strong className="rank-total">{r.total}점</strong>
+                  </span>
+                  {c.shortlisted && (
+                    <span className="rank-foot">
+                      <span className="badge">상위 후보</span>
+                      <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => pick(c.id)}>
+                        이 아이디어로 정하기
+                      </button>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
       )}
 
-      {busy !== null && busy !== 'rank' && <p className="hint" aria-live="polite">기획서 초안을 쓰고 있어요…</p>}
+      {busy !== null && busy !== 'rank' && (
+        <>
+          <p className="sub" aria-live="polite">기획서 초안을 쓰고 있어요…</p>
+          <Working />
+        </>
+      )}
       <ErrorBox error={error} />
       <SurveyPanel view={view} onChange={setView} />
     </section>
+  );
+}
+
+/** 1~5점 고르기. 실제 라디오 버튼이라 키보드 방향키로도 고를 수 있다. 0은 아직 안 고른 상태. */
+function ScorePicker(props: { name: string; label: string; value: number; disabled: boolean; onChange: (v: number) => void }) {
+  const { name, label, value, disabled, onChange } = props;
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {[1, 2, 3, 4, 5].map(n => (
+        <label key={n}>
+          <input type="radio" name={name} value={n} checked={value === n} disabled={disabled} onChange={() => onChange(n)} />
+          <span className="num">{n}</span>
+        </label>
+      ))}
+    </div>
   );
 }

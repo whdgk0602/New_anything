@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { ProjectView } from '@idea/shared';
 import { generateCandidates, getProject, runResearch, setInterested } from '../api';
 import { ErrorBox } from '../components/ErrorBox';
+import { Working } from '../components/Working';
 
 type Busy = null | 'research' | 'regenerate';
 
@@ -23,7 +24,7 @@ export function CandidatesPage() {
   useEffect(load, [id]);
 
   if (loadError) return <ErrorBox error={loadError} onRetry={load} />;
-  if (!view) return <p className="hint">불러오는 중…</p>;
+  if (!view) return <p className="sub">불러오는 중…</p>;
 
   const selected = view.candidates.filter(c => c.interested).length;
   const respondents = view.survey?.respondents ?? 0;
@@ -69,67 +70,85 @@ export function CandidatesPage() {
     setBusy(null);
   }
 
+  const regenerateButton = (
+    <button type="button" className="btn btn-secondary" disabled={busy !== null || confirming} onClick={() => setConfirming(true)}>
+      {busy === 'regenerate' ? 'AI가 후보를 만들고 있어요…' : '후보 다시 받기'}
+    </button>
+  );
+
   return (
-    <section className="candidates">
-      <h1>후보 고르기</h1>
+    <section className="stack">
+      <div className="page-head-row">
+        <div className="page-head">
+          <h1>후보 고르기</h1>
+          {view.candidates.length > 0 && (
+            <p className="sub">끌리는 후보를 3~5개 표시하면, 실제 웹에서 비슷한 서비스를 찾아 드려요.</p>
+          )}
+        </div>
+        {view.candidates.length > 0 && regenerateButton}
+      </div>
+
+      {confirming && (
+        // 브라우저 확인 창 대신 화면 안에서 묻는다. 무엇이 사라지는지 구체적으로 알려준다.
+        <div className="notice notice-confirm" role="group" aria-label="후보 다시 받기 확인">
+          <p>
+            지금 후보와 고른 표시, 조사 결과가 모두 새 후보로 바뀌어요.
+            {respondents > 0 && <> 모은 응답 {respondents}명도 함께 사라져요.</>}
+          </p>
+          <div className="actions-row">
+            <button type="button" className="btn btn-secondary" onClick={() => setConfirming(false)}>취소</button>
+            <button type="button" className="btn btn-primary" onClick={regenerate}>새 후보 받기</button>
+          </div>
+        </div>
+      )}
+
       {view.candidates.length === 0 ? (
-        <p>
-          아직 후보가 없어요. <Link to={`/p/${id}/profile`}>질문에 답하러 가기</Link>
-        </p>
+        <div className="sheet grid-paper empty">
+          <p>아직 후보가 없어요.</p>
+          <Link className="btn btn-secondary" to={`/p/${id}/profile`}>질문에 답하러 가기</Link>
+        </div>
       ) : (
         <>
-          <p className="hint">끌리는 후보를 3~5개 표시하면, 실제 웹에서 비슷한 서비스를 찾아 드려요.</p>
-          <ul className="candidate-list">
+          <ul className="cards">
             {view.candidates.map(c => (
-              <li key={c.id} className={c.interested ? 'candidate picked' : 'candidate'}>
-                <label className="candidate-pick">
-                  <input
-                    type="checkbox"
-                    checked={c.interested}
-                    disabled={busy !== null}
-                    aria-labelledby={`title-${c.id}`}
-                    onChange={e => toggle(c.id, e.target.checked)}
-                  />
-                  <span className="candidate-body">
-                    <span id={`title-${c.id}`} className="candidate-title">
-                      <mark>{c.title}</mark>
-                    </span>
-                    <span className="candidate-row">
-                      <span className="candidate-key">해결할 문제</span>
-                      <span>{c.problem}</span>
-                    </span>
-                    <span className="candidate-row">
-                      <span className="candidate-key">쓸 사람</span>
-                      <span>{c.target}</span>
-                    </span>
+              <li key={c.id} className="card">
+                <input
+                  type="checkbox"
+                  id={`pick-${c.id}`}
+                  checked={c.interested}
+                  disabled={busy !== null}
+                  aria-labelledby={`title-${c.id}`}
+                  onChange={e => toggle(c.id, e.target.checked)}
+                />
+                <label htmlFor={`pick-${c.id}`} className="card-body">
+                  <span className="idea">
+                    <span id={`title-${c.id}`}>{c.title}</span>
+                  </span>
+                  <span className="card-box" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 14 14">
+                      <path d="M2 7.5l3.2 3.2L12 3.8" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                  <span className="card-detail">
+                    <span className="key">해결할 문제</span>
+                    <span className="val">{c.problem}</span>
+                    <span className="key">쓸 사람</span>
+                    <span className="val">{c.target}</span>
                   </span>
                 </label>
               </li>
             ))}
           </ul>
           <ErrorBox error={error} />
-          <div className="actions">
-            <p className="count" aria-live="polite">
+          {busy !== null && <Working />}
+          <div className="actions-end">
+            <p className="num count" role="status">
               {selected}개 선택 (3~5개)
             </p>
-            <button type="button" className="btn-primary" disabled={!canResearch || busy !== null} onClick={research}>
+            <button type="button" className="btn btn-primary btn-wrap btn-block-sm" disabled={!canResearch || busy !== null} onClick={research}>
               {busy === 'research' ? `실제 웹에서 비슷한 서비스를 찾고 있어요… (${progress.done}/${progress.total})` : '비슷한 서비스 찾기'}
             </button>
-            <button type="button" className="btn-plain" disabled={busy !== null || confirming} onClick={() => setConfirming(true)}>
-              {busy === 'regenerate' ? 'AI가 후보를 만들고 있어요…' : '후보 다시 받기'}
-            </button>
           </div>
-          {confirming && (
-            // 브라우저 확인 창 대신 화면 안에서 묻는다. 무엇이 사라지는지 구체적으로 알려준다.
-            <div className="confirm-box" role="group" aria-label="후보 다시 받기 확인">
-              <p>
-                지금 후보와 고른 표시, 조사 결과가 모두 새 후보로 바뀌어요.
-                {respondents > 0 && <> 모은 응답 {respondents}명도 함께 사라져요.</>}
-              </p>
-              <button type="button" className="btn-primary" onClick={regenerate}>새 후보 받기</button>
-              <button type="button" className="btn-plain" onClick={() => setConfirming(false)}>취소</button>
-            </div>
-          )}
         </>
       )}
     </section>

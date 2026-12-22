@@ -31,27 +31,35 @@ export function SurveyPanel({ view, onChange }: { view: ProjectView; onChange: (
   }
 
   return (
-    <section className="survey-panel no-print" aria-labelledby="survey-title">
-      <h2 id="survey-title">실제 반응 모으기</h2>
-      {!survey ? (
-        <>
-          <p className="hint">친구들에게 보내 실제 반응을 모아요. 건너뛰어도 끝까지 진행할 수 있어요.</p>
-          <button type="button" className="btn-plain" disabled={busy} onClick={() => run(() => createSurvey(view.id))}>
-            {busy ? '링크를 만들고 있어요…' : '응답 링크 만들기'}
-          </button>
-        </>
-      ) : (
-        <SurveyLink
-          url={`${location.origin}/v/${survey.id}`}
-          respondents={survey.respondents}
-          closed={survey.closed}
-          busy={busy}
-          copied={copied}
-          onCopy={copy}
-          onClose={() => run(() => closeSurvey(view.id))}
-        />
-      )}
-      <ErrorBox error={error} />
+    <section className="sheet split survey-panel no-print" aria-labelledby="survey-title">
+      <div className="split-aside">
+        <h2 id="survey-title" className="h2">실제 반응 모으기</h2>
+        <p className="sub small">
+          {survey
+            ? '응답이 3명 이상 모인 후보는 점수 화면의 "수요" 칸에 자동으로 반영돼요.'
+            : '친구들에게 보내 실제 반응을 모아요. 건너뛰어도 끝까지 진행할 수 있어요.'}
+        </p>
+      </div>
+      <div className="split-body">
+        {!survey ? (
+          <div>
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => createSurvey(view.id))}>
+              {busy ? '링크를 만들고 있어요…' : '응답 링크 만들기'}
+            </button>
+          </div>
+        ) : (
+          <SurveyLink
+            url={`${location.origin}/v/${survey.id}`}
+            respondents={survey.respondents}
+            closed={survey.closed}
+            busy={busy}
+            copied={copied}
+            onCopy={copy}
+            onClose={() => run(() => closeSurvey(view.id))}
+          />
+        )}
+        <ErrorBox error={error} />
+      </div>
     </section>
   );
 }
@@ -63,20 +71,22 @@ function SurveyLink(props: {
   const { url, respondents, closed, busy, copied, onCopy, onClose } = props;
   return (
     <>
-      <p className="hint">응답이 3명 이상 모인 후보는 점수 화면의 "수요" 칸에 자동으로 반영돼요.</p>
-      <div className="survey-link">
-        <input type="text" readOnly value={url} aria-label="응답 링크 주소" onFocus={e => e.currentTarget.select()} />
-        <button type="button" className="btn-plain" onClick={() => onCopy(url)}>링크 복사</button>
-        <span className="copied" aria-live="polite">{copied ? '복사했어요' : ''}</span>
+      <div className="field">
+        <span>응답 링크</span>
+        <div className="survey-link">
+          <input type="text" readOnly value={url} aria-label="응답 링크 주소" onFocus={e => e.currentTarget.select()} />
+          <button type="button" className="btn btn-secondary btn-block-sm" onClick={() => onCopy(url)}>링크 복사</button>
+          <span className="copied" aria-live="polite">{copied ? '복사했어요' : ''}</span>
+        </div>
       </div>
-      <p className="survey-status">
+      <div className="survey-status">
         <strong>응답 {respondents}명</strong>
         {closed ? (
-          <span className="closed-note">응답을 마감했어요</span>
+          <span className="sub">응답을 마감했어요</span>
         ) : (
-          <button type="button" className="btn-link" disabled={busy} onClick={onClose}>응답 받기 마감</button>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>응답 받기 마감</button>
         )}
-      </p>
+      </div>
     </>
   );
 }

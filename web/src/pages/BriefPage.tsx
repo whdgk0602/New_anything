@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { COPY, type Brief, type ProjectView, type ValidationStatus } from '@idea/shared';
 import { generateBrief, getProject, saveBrief, type BriefBody } from '../api';
-import { ErrorBox } from '../components/ErrorBox';
+import { ErrorBox, Notice } from '../components/ErrorBox';
+import { Working } from '../components/Working';
 import '../print.css';
 
 const VALIDATION_TEXT: Record<ValidationStatus, string> = {
@@ -51,7 +52,7 @@ export function BriefPage() {
   useEffect(load, [id]);
 
   if (loadError) return <ErrorBox error={loadError} onRetry={load} />;
-  if (!view) return <p className="hint">불러오는 중…</p>;
+  if (!view) return <p className="sub">불러오는 중…</p>;
 
   const brief = view.brief;
 
@@ -68,20 +69,22 @@ export function BriefPage() {
 
   if (!brief) {
     return (
-      <section className="brief-empty">
+      <section className="stack">
         <h1>기획서</h1>
         {view.finalCandidateId ? (
-          <>
+          <div className="sheet empty">
             <p>고른 아이디어로 한 장 기획서 초안을 만들어요.</p>
             <ErrorBox error={error} />
-            <button type="button" className="btn-primary" disabled={busy} onClick={create}>
+            {busy && <Working />}
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={create}>
               {busy ? '기획서 초안을 쓰고 있어요…' : '기획서 만들기'}
             </button>
-          </>
+          </div>
         ) : (
-          <p>
-            아직 아이디어를 고르지 않았어요. <Link to={`/p/${id}/scoring`}>점수 매기러 가기</Link>
-          </p>
+          <div className="sheet grid-paper empty">
+            <p>아직 아이디어를 고르지 않았어요.</p>
+            <Link className="btn btn-secondary" to={`/p/${id}/scoring`}>점수 매기러 가기</Link>
+          </div>
         )}
       </section>
     );
@@ -115,120 +118,139 @@ export function BriefPage() {
   }
 
   return (
-    <article className="brief">
-      <h1>{brief.title}</h1>
-
-      {draft ? (
-        <form className="brief-edit no-print" onSubmit={save}>
-          <label className="field">
-            <span>문제</span>
-            <textarea rows={3} value={draft.problem} onChange={e => set('problem', e.target.value)} />
-          </label>
-          <label className="field">
-            <span>타깃</span>
-            <textarea rows={2} value={draft.target} onChange={e => set('target', e.target.value)} />
-          </label>
-          <label className="field">
-            <span>기존 서비스와의 차이</span>
-            <textarea rows={3} value={draft.differentiation} onChange={e => set('differentiation', e.target.value)} />
-          </label>
-          <label className="field">
-            <span>만들 기능 (한 줄에 하나)</span>
-            <textarea rows={5} value={draft.scope} onChange={e => set('scope', e.target.value)} />
-          </label>
-          <label className="field">
-            <span>일정 (한 줄에 "주차: 할 일")</span>
-            <textarea rows={6} value={draft.schedule} onChange={e => set('schedule', e.target.value)} />
-          </label>
-          {formError && (
-            <div className="error-box" role="alert">
-              <p>{formError}</p>
-            </div>
-          )}
-          <ErrorBox error={error} />
-          <div className="actions">
-            <button type="submit" className="btn-primary" disabled={busy}>
-              저장
-            </button>
-            <button type="button" className="btn-plain" disabled={busy} onClick={() => setDraft(null)}>
-              취소
-            </button>
-          </div>
-        </form>
-      ) : (
-        <>
-          <dl className="brief-sheet">
-            <div>
-              <dt>문제</dt>
-              <dd>{brief.problem}</dd>
-            </div>
-            <div>
-              <dt>타깃</dt>
-              <dd>{brief.target}</dd>
-            </div>
-            <div>
-              <dt>기존 서비스와의 차이</dt>
-              <dd>{brief.differentiation}</dd>
-            </div>
-            <div>
-              <dt>만들 기능 범위</dt>
-              <dd>
-                <ul>
-                  {brief.scope.map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ul>
-              </dd>
-            </div>
-            <div>
-              <dt>일정</dt>
-              <dd>
-                <ol className="schedule">
-                  {brief.schedule.map((s, i) => (
-                    <li key={i}>
-                      <span className="week">{s.week}주차</span>
-                      <span>{s.task}</span>
-                    </li>
-                  ))}
-                </ol>
-              </dd>
-            </div>
-          </dl>
-          <div className="actions no-print">
-            <button type="button" className="btn-primary" onClick={() => window.print()}>
+    <div className="brief-layout">
+      <div className="brief-aside no-print">
+        <h1>기획서</h1>
+        {!draft && (
+          <div className="actions-row">
+            <button type="button" className="btn btn-primary" onClick={() => window.print()}>
               PDF로 저장
             </button>
-            <button type="button" className="btn-plain" onClick={startEdit}>
+            <button type="button" className="btn btn-secondary" onClick={startEdit}>
               수정
             </button>
           </div>
-        </>
-      )}
+        )}
+      </div>
 
-      <section className="evidence" aria-labelledby="evidence-title">
-        <h2 id="evidence-title">근거</h2>
-        {brief.evidence.competitors.length === 0 ? (
-          <p className="hint">{COPY.noCompetitors}</p>
-        ) : (
-          <ul className="competitors">
-            {brief.evidence.competitors.map(c => (
-              <li key={c.url}>
-                <a href={c.url} target="_blank" rel="noreferrer">
-                  {c.name}
-                </a>
-                <span className="print-url"> ({c.url})</span>
-                {c.summary && <p>{c.summary}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-        {brief.evidence.validation ? (
-          <Validation v={brief.evidence.validation} />
-        ) : (
-          <p className="validation">{VALIDATION_TEXT[brief.evidence.validationStatus]}</p>
-        )}
-      </section>
-    </article>
+      <div className="sheet brief-frame">
+        <article className="brief-sheet">
+          <header className="brief-head">
+            <p className="eyebrow">기획서</p>
+            <h2>
+              <span className="mark">{brief.title}</span>
+            </h2>
+          </header>
+
+          {draft ? (
+            <form className="brief-edit no-print" onSubmit={save}>
+              <label className="field">
+                <span>문제</span>
+                <textarea rows={3} value={draft.problem} onChange={e => set('problem', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>타깃</span>
+                <textarea rows={2} value={draft.target} onChange={e => set('target', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>기존 서비스와의 차이</span>
+                <textarea rows={3} value={draft.differentiation} onChange={e => set('differentiation', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>만들 기능 (한 줄에 하나)</span>
+                <textarea rows={5} value={draft.scope} onChange={e => set('scope', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>일정 (한 줄에 "주차: 할 일")</span>
+                <textarea rows={6} value={draft.schedule} onChange={e => set('schedule', e.target.value)} />
+              </label>
+              {formError && <Notice message={formError} />}
+              <ErrorBox error={error} />
+              <div className="actions-row">
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  저장
+                </button>
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setDraft(null)}>
+                  취소
+                </button>
+              </div>
+            </form>
+          ) : (
+            <dl className="brief-rows">
+              <div>
+                <dt>문제</dt>
+                <dd>{brief.problem}</dd>
+              </div>
+              <div>
+                <dt>타깃</dt>
+                <dd>{brief.target}</dd>
+              </div>
+              <div>
+                <dt>기존 서비스와의 차이</dt>
+                <dd>{brief.differentiation}</dd>
+              </div>
+              <div>
+                <dt>만들 기능 범위</dt>
+                <dd>
+                  <ul className="scope">
+                    {brief.scope.map((s, i) => (
+                      <li key={i}>{s}</li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+              <div>
+                <dt>일정</dt>
+                <dd>
+                  <ol className="schedule">
+                    {brief.schedule.map((s, i) => (
+                      <li key={i}>
+                        <span className="week">{s.week}주차</span>
+                        <span>{s.task}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </dd>
+              </div>
+            </dl>
+          )}
+
+          {/* 근거는 저장된 조사·응답 데이터로 채운다. 수정 중에도 그대로 보이고, 사용자가 고칠 수 없다. */}
+          <dl className="brief-rows evidence">
+            <div>
+              <dt>근거</dt>
+              <dd>
+                {brief.evidence.competitors.length === 0 ? (
+                  <p className="sub">{COPY.noCompetitors}</p>
+                ) : (
+                  <ul className="evidence-links">
+                    {brief.evidence.competitors.map(c => (
+                      <li key={c.url}>
+                        <a href={c.url} target="_blank" rel="noreferrer">
+                          {c.name}
+                        </a>
+                        <span className="print-url"> ({c.url})</span>
+                        {c.summary && <p className="summary">{c.summary}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>실제 반응</dt>
+              <dd>
+                {brief.evidence.validation ? (
+                  <Validation v={brief.evidence.validation} />
+                ) : (
+                  <p className="validation">{VALIDATION_TEXT[brief.evidence.validationStatus]}</p>
+                )}
+              </dd>
+            </div>
+          </dl>
+        </article>
+      </div>
+    </div>
   );
 }
 

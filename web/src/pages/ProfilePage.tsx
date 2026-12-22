@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { QUESTIONS, type Constraints, type Profile, type QuestionKey } from '@idea/shared';
 import { generateCandidates, getProject, saveProfile } from '../api';
 import { ErrorBox } from '../components/ErrorBox';
+import { Working } from '../components/Working';
 
 type Form = {
   answers: Record<QuestionKey, string>;
@@ -79,52 +80,65 @@ export function ProfilePage() {
   if (loadError) return <ErrorBox error={loadError} />;
 
   return (
-    <form className="profile" onSubmit={submit}>
-      <h1>나에 대해 적어 주세요</h1>
-      <p className="hint">하나만 답해도 괜찮아요. 많이 적을수록 후보가 나에게 맞춰져요.</p>
+    <form className="stack" onSubmit={submit}>
+      <div className="page-head">
+        <h1>나에 대해 적어 주세요</h1>
+        <p className="sub">하나만 답해도 괜찮아요. 많이 적을수록 후보가 나에게 맞춰져요.</p>
+      </div>
 
-      <fieldset>
-        <legend>최근의 불편과 관심</legend>
-        {QUESTIONS.map(q => (
-          <label key={q.key} className="field">
-            <span>{q.label}</span>
-            <textarea rows={2} value={form.answers[q.key]} onChange={e => setAnswer(q.key, e.target.value)} />
+      <section className="sheet split" aria-labelledby="sec-hassle">
+        <div className="split-aside">
+          <h2 id="sec-hassle" className="h2">최근의 불편과 관심</h2>
+        </div>
+        <div className="split-body">
+          {QUESTIONS.map(q => (
+            <label key={q.key} className="field">
+              <span>{q.label}</span>
+              <textarea rows={2} value={form.answers[q.key]} disabled={busy} onChange={e => setAnswer(q.key, e.target.value)} />
+            </label>
+          ))}
+          <label className="field">
+            <span>해본 프로젝트나 경험</span>
+            <textarea rows={2} value={form.experience} disabled={busy} onChange={e => setForm({ ...form, experience: e.target.value })} />
           </label>
-        ))}
-        <label className="field">
-          <span>해본 프로젝트나 경험</span>
-          <textarea rows={2} value={form.experience} onChange={e => setForm({ ...form, experience: e.target.value })} />
-        </label>
-      </fieldset>
+        </div>
+      </section>
 
-      <fieldset className="constraints">
-        <legend>현실적인 조건</legend>
-        <label className="field">
-          <span>기간(주)</span>
-          <input type="number" min={1} max={52} value={form.periodWeeks} onChange={e => setForm({ ...form, periodWeeks: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>예산(원)</span>
-          <input type="number" min={0} step={1000} value={form.budgetKrw} onChange={e => setForm({ ...form, budgetKrw: e.target.value })} />
-        </label>
-        <label className="field wide">
-          <span>쓸 수 있는 기술</span>
-          <input type="text" placeholder="쉼표로 구분, 예: React, Node.js" value={form.skills} onChange={e => setForm({ ...form, skills: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>개발 수준</span>
-          <select value={form.skillLevel} onChange={e => setForm({ ...form, skillLevel: e.target.value as Form['skillLevel'] })}>
-            <option value="beginner">처음 배우는 중</option>
-            <option value="intermediate">프로젝트 경험 있음</option>
-            <option value="advanced">익숙함</option>
-          </select>
-        </label>
-      </fieldset>
+      <section className="sheet split" aria-labelledby="sec-constraints">
+        <div className="split-aside">
+          <h2 id="sec-constraints" className="h2">현실적인 조건</h2>
+        </div>
+        <div className="split-body field-grid">
+          <label className="field">
+            <span>기간(주)</span>
+            <input type="number" inputMode="numeric" className="num" min={1} max={52} value={form.periodWeeks} disabled={busy} onChange={e => setForm({ ...form, periodWeeks: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>예산(원)</span>
+            <input type="number" inputMode="numeric" className="num" min={0} step={1000} value={form.budgetKrw} disabled={busy} onChange={e => setForm({ ...form, budgetKrw: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>쓸 수 있는 기술</span>
+            <input type="text" placeholder="쉼표로 구분, 예: React, Node.js" value={form.skills} disabled={busy} onChange={e => setForm({ ...form, skills: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>개발 수준</span>
+            <select value={form.skillLevel} disabled={busy} onChange={e => setForm({ ...form, skillLevel: e.target.value as Form['skillLevel'] })}>
+              <option value="beginner">처음 배우는 중</option>
+              <option value="intermediate">프로젝트 경험 있음</option>
+              <option value="advanced">익숙함</option>
+            </select>
+          </label>
+        </div>
+      </section>
 
       <ErrorBox error={error} />
-      <button type="submit" className="btn-primary" disabled={busy}>
-        {busy ? 'AI가 후보를 만들고 있어요…' : '후보 받기'}
-      </button>
+      {busy && <Working />}
+      <div className="actions-end">
+        <button type="submit" className="btn btn-primary btn-block-sm" disabled={busy}>
+          {busy ? 'AI가 후보를 만들고 있어요…' : '후보 받기'}
+        </button>
+      </div>
     </form>
   );
 }

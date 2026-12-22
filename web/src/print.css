@@ -1,33 +1,32 @@
-/* PDF로 저장(인쇄): 화면 장식과 버튼을 빼고 A4 한 장에 기획서만 남긴다. */
-.print-url { display: none; }
-
+/* PDF로 저장(인쇄): 머리글·버튼·편집 화면을 빼고 기획서 종이만 A4에 남긴다.
+   디자이너 시안은 종이 높이를 A4로 고정하고 넘치는 부분을 숨겼지만, 그러면 긴 일정이 소리 없이 잘린다.
+   여기서는 높이를 고정하지 않는다. 8주·기능 7개 기준으로 한 장에 들어가고, 더 길면 두 번째 장으로 이어진다. */
 @media print {
-  @page { size: A4; margin: 12mm 14mm; }
+  @page { size: A4 portrait; margin: 12mm 14mm; }
 
   html, body { background: #fff !important; }
-  body { background-image: none !important; font-size: 9.5pt; line-height: 1.45; color: #000; }
+  body { color: #000; }
+  .no-print { display: none !important; }
+  .page { padding: 0 !important; max-width: none; }
+  .wrap { padding: 0 !important; max-width: none; }
+  .brief-layout { display: block; }
+  .brief-frame { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; overflow: visible !important; }
+  .brief-sheet { padding: 0 !important; font-size: 9.5pt; line-height: 1.45; }
 
-  .flow-header, .no-print { display: none !important; }
-  .page { max-width: none; margin: 0; padding: 0; }
+  .brief-head { gap: 1.5mm; padding-bottom: 3mm; }
+  .brief-head .eyebrow { font-size: 8pt; }
+  .brief-head h2 { font-size: 18pt; }
+  .mark { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
-  .brief h1 { font-size: 16pt; margin: 0 0 3mm; }
-  .brief h2 { font-size: 10.5pt; margin: 0 0 1.5mm; }
-  .brief p { margin: 0; }
-  .brief-sheet { margin: 0; }
-  .brief-sheet > div { grid-template-columns: 27mm 1fr; padding: 1.6mm 0; }
-  .evidence { margin-top: 2mm; padding-top: 2.5mm; border-top-width: 1px; }
-  .competitors { margin: 0 0 1.5mm; }
-  .competitors li { margin-bottom: 1.2mm; padding-left: 2.5mm; }
-  .competitors p { font-size: 8.5pt; }
-  .validation { margin-top: 1mm; }
-  .brief-sheet > div, .evidence { break-inside: avoid; }
-  .brief-sheet dd, .brief-sheet dt { max-width: none; }
-  .competitors li { border-left-color: #999; }
-  .competitors a { color: #000; text-decoration: none; }
+  .brief-rows > div { padding: 2mm 0; gap: 1mm 5mm; break-inside: avoid; }
+  .brief-rows dt { flex-basis: 26mm; }
+  .brief-rows dd { flex-basis: 100mm; }
+  .schedule { gap: 0 5mm; }
+  .schedule .week { flex-basis: 11mm; }
+
+  .evidence-links { gap: 1.2mm; }
+  .evidence-links a { color: #000; text-decoration: none; font-weight: 600; }
+  .evidence-links .summary { font-size: 8.5pt; color: #333; }
   .print-url { display: inline; font-size: 8pt; color: #444; word-break: break-all; }
-  .validation { border-color: #000; }
-  .validation-result { margin-top: 1mm; break-inside: avoid; }
-  .validation-counts { margin-top: 1mm; }
-  .validation-comments { margin: 1mm 0 0; font-size: 8.5pt; color: #222; }
-  .validation-comments li { margin-bottom: 0.6mm; }
+  .validation-comments { font-size: 8.5pt; color: #222; }
 }

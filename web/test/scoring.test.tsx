@@ -35,7 +35,7 @@ const rankedResponse = () => ({
 async function fillAll(user: ReturnType<typeof renderAt>['user'], score = '4') {
   for (const id of ['a', 'b', 'c']) {
     for (const label of ['실현 가능성', '차별성', '본인 관심도']) {
-      await user.selectOptions(screen.getByRole('combobox', { name: `후보${id} ${label}` }), score);
+      await user.click(within(screen.getByRole('radiogroup', { name: `후보${id} ${label}` })).getByRole('radio', { name: score }));
     }
   }
 }
@@ -47,8 +47,8 @@ beforeEach(() => {
 describe('점수 매기기', () => {
   test('관심 후보만 행으로 보여주고 비슷한 서비스 수를 참고로 보여준다', async () => {
     renderAt('/p/x/scoring');
-    expect(await screen.findByRole('combobox', { name: '후보a 차별성' })).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: '후보d 차별성' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('radiogroup', { name: '후보a 차별성' })).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: '후보d 차별성' })).not.toBeInTheDocument();
     expect(screen.getAllByText('비슷한 서비스 2개')).toHaveLength(3);
   });
 
@@ -121,7 +121,7 @@ describe('점수 매기기', () => {
     await fillAll(user);
     await user.click(screen.getByRole('button', { name: '순위 보기' }));
     await screen.findByRole('list', { name: '순위' });
-    await user.selectOptions(screen.getByRole('combobox', { name: '후보a 차별성' }), '1');
+    await user.click(within(screen.getByRole('radiogroup', { name: '후보a 차별성' })).getByRole('radio', { name: '1' }));
     expect(screen.queryByRole('list', { name: '순위' })).not.toBeInTheDocument();
   });
 
@@ -132,7 +132,7 @@ describe('점수 매기기', () => {
       weights: { feasibility: 1, differentiation: 4, interest: 0, demand: 2 },
     });
     renderAt('/p/x/scoring');
-    expect(await screen.findByRole('combobox', { name: '후보a 차별성' })).toHaveValue('5');
+    expect(within(await screen.findByRole('radiogroup', { name: '후보a 차별성' })).getByRole('radio', { name: '5' })).toBeChecked();
     expect(screen.getByRole('slider', { name: '차별성 가중치' })).toHaveValue('4');
   });
 

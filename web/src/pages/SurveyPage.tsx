@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import type { DemandAnswer, PublicSurvey, WouldUse } from '@idea/shared';
 import { getSurvey, submitResponse } from '../api';
 import { ErrorBox } from '../components/ErrorBox';
+import { Logo } from '../components/Logo';
 
 type Draft = Record<string, { experienced?: boolean; wouldUse?: WouldUse }>;
 
@@ -28,7 +29,7 @@ export function SurveyPage() {
   }, [surveyId]);
 
   if (loadError) return <main className="survey-page"><ErrorBox error={loadError} /></main>;
-  if (!survey) return <main className="survey-page"><p className="hint">불러오는 중…</p></main>;
+  if (!survey) return <main className="survey-page"><p className="sub">불러오는 중…</p></main>;
 
   let notice: string | null = null;
   if (done) notice = '응답해 주셔서 고마워요!';
@@ -53,15 +54,19 @@ export function SurveyPage() {
 
   return (
     <main className="survey-page">
+      <p className="wordmark">
+        <Logo />
+        <span>아이디어 공책</span>
+      </p>
       <h1>이런 서비스, 필요할까요?</h1>
       {notice ? (
-        <p className="survey-notice">{notice}</p>
+        <p className="sheet survey-notice">{notice}</p>
       ) : (
         <>
-          <p className="hint">친구가 만들 프로젝트 아이디어예요. 후보마다 두 가지만 골라 주세요. 1분이면 끝나요.</p>
+          <p className="sub">친구가 만들 프로젝트 아이디어예요. 후보마다 두 가지만 골라 주세요. 1분이면 끝나요.</p>
           {survey.candidates.map(c => (
-            <fieldset key={c.id} className="survey-item">
-              <legend>{c.title}</legend>
+            <fieldset key={c.id} className="sheet survey-item">
+              <legend className="idea">{c.title}</legend>
               <dl>
                 <dt>해결할 문제</dt>
                 <dd>{c.problem}</dd>
@@ -84,12 +89,12 @@ export function SurveyPage() {
               />
             </fieldset>
           ))}
-          <label className="survey-comment">
-            한 줄 의견 (선택)
+          <label className="field survey-comment">
+            <span>한 줄 의견 (선택)</span>
             <textarea maxLength={200} rows={2} value={comment} onChange={e => setComment(e.target.value)} />
           </label>
           <ErrorBox error={sendError} />
-          <button type="button" className="btn-primary" disabled={!complete || sending} onClick={send}>
+          <button type="button" className="btn btn-primary btn-lg" disabled={!complete || sending} onClick={send}>
             {sending ? '보내는 중…' : '응답 보내기'}
           </button>
         </>
@@ -98,20 +103,23 @@ export function SurveyPage() {
   );
 }
 
+/** 질문 하나와 큰 선택 버튼들. 실제 라디오 버튼을 투명하게 덮어 휴대폰에서도 넓게 누르고, 키보드로도 고를 수 있다. */
 function RadioRow(props: {
   name: string; question: string; options: { value: string; label: string }[];
   value: string | undefined; onChange: (v: string) => void;
 }) {
   const { name, question, options, value, onChange } = props;
   return (
-    <div className="radio-row" role="radiogroup" aria-label={question}>
-      <span className="radio-question">{question}</span>
-      {options.map(o => (
-        <label key={o.value}>
-          <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
-          {o.label}
-        </label>
-      ))}
+    <div className="question" role="radiogroup" aria-label={question}>
+      <span className="question-label" aria-hidden="true">{question}</span>
+      <div className="seg seg-lg">
+        {options.map(o => (
+          <label key={o.value}>
+            <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
+            <span>{o.label}</span>
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
