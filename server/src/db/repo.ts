@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_WEIGHTS, type Candidate, type Project, type ProjectView } from '@idea/shared';
+import { DEFAULT_WEIGHTS, type Candidate, type DemandAnswer, type Project, type ProjectView, type SurveyView } from '@idea/shared';
 
 import type { Queryable } from './db';
+import { computeDemand } from '../flow/demand';
 
 type CandidateDraft = { title: string; problem: string; target: string };
 
@@ -72,7 +73,8 @@ export async function createProject(q: Queryable, sessionId: string): Promise<Pr
 export async function getProject(q: Queryable, id: string, sessionId: string): Promise<ProjectView | null> {
   const [row] = await q.query<ProjectRow>('SELECT * FROM projects WHERE id = $1 AND session_id = $2', [id, sessionId]);
   if (!row) return null;
-  return { ...toProject(row), candidates: await listCandidates(q, id) };
+  const survey = await getSurveyByProject(q, id);
+  return { ...toProject(row), candidates: await listCandidates(q, id), survey: survey && (await toSurveyView(q, survey)) };
 }
 
 const projectColumns = {
@@ -135,4 +137,58 @@ export async function getCandidateOwner(q: Queryable, candidateId: string): Prom
     [candidateId],
   );
   return row ? { projectId: row.project_id, sessionId: row.session_id } : null;
+}
+
+// ---- 수요 검증 링크 ----
+
+export type SurveyRow = { id: string; project_id: string; candidate_ids: string[]; closed: boolean; created_at: string };
+type ResponseRow = { answers: Record<string, DemandAnswer>; comment: string | null };
+
+export async function createSurvey(q: Queryable, projectId: string, candidateIds: string[]): Promise<string> {
+  const id = randomUUID();
+  await q.query('INSERT INTO surveys (id, project_id, candidate_ids, created_at) VALUES ($1, $2, $3, $4)', [id, projectId, json(candidateIds), now()]);
+  return id;
+}
+
+export async function getSurveyByProject(q: Queryable, projectId: string): Promise<SurveyRow | null> {
+  return (await q.query<SurveyRow>('SELECT * FROM surveys WHERE project_id = $1', [projectId]))[0] ?? null;
+}
+
+export async function getSurvey(q: Queryable, surveyId: string): Promise<SurveyRow | null> {
+  return (await q.query<SurveyRow>('SELECT * FROM surveys WHERE id = $1', [surveyId]))[0] ?? null;
+}
+
+/** 응답은 외래 키 CASCADE로 함께 지워진다. */
+export async function deleteSurvey(q: Queryable, projectId: string): Promise<void> {
+  await q.query('DELETE FROM surveys WHERE project_id = $1', [projectId]);
+}
+
+export async function closeSurvey(q: Queryable, surveyId: string): Promise<void> {
+  await q.query('UPDATE surveys SET closed = true WHERE id = $1', [surveyId]);
+}
+
+export async function addResponse(q: Queryable, surveyId: string, answers: Record<string, DemandAnswer>, comment: string | null): Promise<void> {
+  await q.query('INSERT INTO responses (id, survey_id, answers, comment, created_at) VALUES ($1, $2, $3, $4, $5)', [randomUUID(), surveyId, json(answers), comment, now()]);
+}
+
+/** 최신 응답이 앞에 온다. */
+export async function listResponses(q: Queryable, surveyId: string): Promise<ResponseRow[]> {
+  return q.query<ResponseRow>('SELECT answers, comment FROM responses WHERE survey_id = $1 ORDER BY seq DESC', [surveyId]);
+}
+
+/** 응답을 후보별로 집계한다. 저장하지 않고 볼 때마다 계산하므로 늦게 들어온 응답도 바로 반영된다. */
+async function toSurveyView(q: Queryable, survey: SurveyRow): Promise<SurveyView> {
+  const responses = await listResponses(q, survey.id);
+  const results = Object.fromEntries(survey.candidate_ids.map(cid => [
+    cid,
+    computeDemand(responses.map(r => r.answers[cid]).filter((a): a is DemandAnswer => a !== undefined)),
+  ]));
+  return {
+    id: survey.id,
+    closed: survey.closed,
+    candidateIds: survey.candidate_ids,
+    respondents: responses.length,
+    results,
+    comments: responses.map(r => r.comment).filter((c): c is string => !!c),
+  };
 }

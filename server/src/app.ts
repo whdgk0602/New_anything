@@ -4,6 +4,7 @@ import { sessionMiddleware } from './session';
 import { errorHandler } from './errors';
 import { rateLimit } from './rateLimit';
 import { projectRoutes, type Deps } from './routes/projects';
+import { surveyRoutes } from './routes/surveys';
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
@@ -22,6 +23,11 @@ export function createApp(deps: Deps, opts: AppOptions = {}): express.Express {
   app.use(express.json());
   app.use(cookieParser());
   app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
+  // 응답자용 공개 API는 세션 없이 동작한다. 세션 미들웨어보다 먼저 단다.
+  app.use('/api/surveys', surveyRoutes(deps, {
+    responseLimit: rateLimit({ windowMs: ONE_HOUR_MS, max: limits.responses }),
+    secureCookies,
+  }));
   app.use('/api', sessionMiddleware(deps.db), projectRoutes(deps, {
     aiLimit: rateLimit({ windowMs: ONE_HOUR_MS, max: limits.ai }),
     secureCookies,

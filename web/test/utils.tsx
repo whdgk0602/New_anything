@@ -24,4 +24,5 @@ export const emptyProjectView: ProjectView = {
   createdAt: '2026-12-19T00:00:00Z',
   updatedAt: '2026-12-19T00:00:00Z',
   candidates: [],
+  survey: null,
 };

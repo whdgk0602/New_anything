@@ -1,7 +1,7 @@
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { COPY, type ProjectView } from '@idea/shared';
-import { createProject, getCandidateOwner, getProject, replaceCandidates, updateCandidate, updateProject } from '../db/repo';
+import { closeSurvey, createProject, createSurvey, deleteSurvey, getCandidateOwner, getProject, replaceCandidates, updateCandidate, updateProject } from '../db/repo';
 import { ApiError } from '../errors';
 import type { DB } from '../db/db';
 import type { LlmClient } from '../llm/client';
@@ -63,6 +63,8 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     const drafts = await generateCandidates(project.profile, llm); // 실패하면 여기서 끝나서 아무것도 바뀌지 않는다
     await db.transaction(async tx => {
       await replaceCandidates(tx, project.id, drafts);
+      // 옛 후보로 만든 응답 링크는 새 후보와 맞지 않는다. 링크와 응답을 함께 지운다.
+      await deleteSurvey(tx, project.id);
       await updateProject(tx, project.id, { step: 'candidates', finalCandidateId: null, brief: null });
     });
     res.json(await view(req, project.id));
@@ -100,6 +102,26 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     const remaining = Math.max(pending.length - 1, 0);
     if (remaining === 0) await updateProject(db, project.id, { step: 'research' });
     res.json({ ...(await view(req, project.id)), remaining });
+  });
+
+  // 수요 검증 링크: 조사가 끝난 관심 후보 전부로 만든다. 프로젝트마다 하나라 다시 불러도 같은 링크다.
+  router.post('/projects/:id/survey', async (req, res) => {
+    const project = await loadProject(req);
+    if (!project.survey) {
+      const interested = project.candidates.filter(c => c.interested);
+      if (interested.length === 0 || interested.some(c => c.research === null)) {
+        throw new ApiError(400, 'RESEARCH_REQUIRED', '먼저 비슷한 서비스를 찾아 주세요.');
+      }
+      await createSurvey(db, project.id, interested.map(c => c.id));
+    }
+    res.json(await view(req, project.id));
+  });
+
+  router.post('/projects/:id/survey/close', async (req, res) => {
+    const project = await loadProject(req);
+    if (!project.survey) throw new ApiError(400, 'SURVEY_REQUIRED', '먼저 응답 링크를 만들어 주세요.');
+    await closeSurvey(db, project.survey.id);
+    res.json(await view(req, project.id));
   });
 
   router.put('/projects/:id/scores', async (req, res) => {
