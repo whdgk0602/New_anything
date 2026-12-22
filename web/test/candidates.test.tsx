@@ -95,13 +95,39 @@ describe('후보 고르기', () => {
     expect(screen.getByRole('heading', { name: '후보 고르기' })).toBeInTheDocument();
   });
 
-  test('후보 다시 받기를 누르면 새 후보로 바꾼다', async () => {
+  test('후보 다시 받기는 확인을 거쳐야 새 후보로 바꾼다', async () => {
     serverWith(six());
     vi.mocked(api.generateCandidates).mockResolvedValue({ ...emptyProjectView, candidates: [cand(7, { title: '새 후보' })] });
     const { user } = renderAt('/p/x/candidates');
     await user.click(await screen.findByRole('button', { name: '후보 다시 받기' }));
+    const confirm = screen.getByRole('group', { name: '후보 다시 받기 확인' });
+    expect(confirm).toHaveTextContent('지금 후보와 고른 표시, 조사 결과가 모두 새 후보로 바뀌어요.');
+    expect(api.generateCandidates).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole('button', { name: '새 후보 받기' }));
     expect(await screen.findByText('새 후보')).toBeInTheDocument();
     expect(screen.queryByText('후보1')).not.toBeInTheDocument();
+  });
+
+  test('확인에서 취소하면 아무것도 바뀌지 않는다', async () => {
+    serverWith(six());
+    const { user } = renderAt('/p/x/candidates');
+    await user.click(await screen.findByRole('button', { name: '후보 다시 받기' }));
+    await user.click(within(screen.getByRole('group', { name: '후보 다시 받기 확인' })).getByRole('button', { name: '취소' }));
+    expect(screen.queryByRole('group', { name: '후보 다시 받기 확인' })).not.toBeInTheDocument();
+    expect(api.generateCandidates).not.toHaveBeenCalled();
+    expect(screen.getByText('후보1')).toBeInTheDocument();
+  });
+
+  test('모은 응답이 있으면 확인 문구에 사라질 응답 수를 알린다', async () => {
+    serverWith(six());
+    const base = await api.getProject('x');
+    vi.mocked(api.getProject).mockResolvedValue({
+      ...base,
+      survey: { id: 's1', closed: false, candidateIds: ['c1'], respondents: 5, results: {}, comments: [] },
+    });
+    const { user } = renderAt('/p/x/candidates');
+    await user.click(await screen.findByRole('button', { name: '후보 다시 받기' }));
+    expect(screen.getByRole('group', { name: '후보 다시 받기 확인' })).toHaveTextContent('모은 응답 5명도 함께 사라져요.');
   });
 
   test('후보가 없으면 질문 화면으로 안내한다', async () => {

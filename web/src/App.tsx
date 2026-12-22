@@ -6,11 +6,13 @@ import { CandidatesPage } from './pages/CandidatesPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ResearchPage } from './pages/ResearchPage';
 import { ScoringPage } from './pages/ScoringPage';
+import { SurveyPage } from './pages/SurveyPage';
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
+      <Route path="/v/:surveyId" element={<SurveyPage />} />
       <Route path="/p/:id" element={<FlowLayout />}>
         <Route path="profile" element={<ProfilePage />} />
         <Route path="candidates" element={<CandidatesPage />} />

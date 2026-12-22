@@ -260,3 +260,31 @@ a.btn-primary { display: inline-block; text-decoration: none; color: var(--ink);
 @media (max-width: 520px) {
   .brief-sheet > div { grid-template-columns: 1fr; }
 }
+
+/* 수요 검증: 링크 패널, 확인 상자, 응답자 페이지 */
+.survey-panel { margin: 1.5em 0; padding: 1em 1.2em; border: 1px dashed var(--ink); background: #fff; }
+.survey-panel h2 { margin: 0 0 0.3em; font-size: 1.1em; }
+.survey-link { display: flex; flex-wrap: wrap; gap: 0.5em; align-items: center; margin: 0.6em 0; }
+.survey-link input { flex: 1 1 16em; min-width: 0; padding: 0.4em 0.5em; font: inherit; border: 1px solid var(--pencil); background: var(--paper); }
+.copied { color: var(--ink); font-size: 0.9em; }
+.survey-status { display: flex; flex-wrap: wrap; gap: 0.8em; align-items: baseline; margin: 0.4em 0 0; }
+.closed-note { color: var(--pencil); }
+.btn-link { padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }
+.btn-link:disabled { color: var(--pencil); cursor: default; }
+.confirm-box { margin-top: 0.8em; padding: 0.8em 1em; border: 2px solid var(--ink); background: #fffbe6; }
+.confirm-box p { margin: 0 0 0.6em; }
+.confirm-box button + button { margin-left: 0.5em; }
+
+.survey-page { max-width: 40em; margin: 0 auto; padding: 2em 1.2em 4em; }
+.survey-page h1 { margin-top: 0; }
+.survey-notice { font-size: 1.15em; padding: 1em; border: 1px dashed var(--ink); background: #fff; }
+.survey-item { margin: 0 0 1.2em; padding: 0.8em 1em 1em; border: 1px solid var(--pencil); background: #fff; }
+.survey-item legend { padding: 0 0.3em; font-weight: 700; }
+.survey-item dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2em 0.8em; margin: 0 0 0.6em; }
+.survey-item dt { color: var(--pencil); }
+.survey-item dd { margin: 0; }
+.radio-row { display: flex; flex-wrap: wrap; gap: 0.4em 1em; align-items: center; margin-top: 0.5em; }
+.radio-question { flex-basis: 100%; font-weight: 600; }
+.radio-row label { display: inline-flex; gap: 0.3em; align-items: center; min-height: 2em; cursor: pointer; }
+.survey-comment { display: flex; flex-direction: column; gap: 0.3em; margin: 0 0 1em; font-weight: 600; }
+.survey-comment textarea { font: inherit; font-weight: 400; padding: 0.5em; border: 1px solid var(--pencil); }

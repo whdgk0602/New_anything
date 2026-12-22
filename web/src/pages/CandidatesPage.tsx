@@ -13,6 +13,7 @@ export function CandidatesPage() {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<Busy>(null);
+  const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
 
   const load = () => {
@@ -25,6 +26,7 @@ export function CandidatesPage() {
   if (!view) return <p className="hint">불러오는 중…</p>;
 
   const selected = view.candidates.filter(c => c.interested).length;
+  const respondents = view.survey?.respondents ?? 0;
   const canResearch = selected >= 3 && selected <= 5;
 
   async function toggle(candidateId: string, interested: boolean) {
@@ -56,6 +58,7 @@ export function CandidatesPage() {
   }
 
   async function regenerate() {
+    setConfirming(false);
     setBusy('regenerate');
     setError(null);
     try {
@@ -112,10 +115,21 @@ export function CandidatesPage() {
             <button type="button" className="btn-primary" disabled={!canResearch || busy !== null} onClick={research}>
               {busy === 'research' ? `실제 웹에서 비슷한 서비스를 찾고 있어요… (${progress.done}/${progress.total})` : '비슷한 서비스 찾기'}
             </button>
-            <button type="button" className="btn-plain" disabled={busy !== null} onClick={regenerate}>
+            <button type="button" className="btn-plain" disabled={busy !== null || confirming} onClick={() => setConfirming(true)}>
               {busy === 'regenerate' ? 'AI가 후보를 만들고 있어요…' : '후보 다시 받기'}
             </button>
           </div>
+          {confirming && (
+            // 브라우저 확인 창 대신 화면 안에서 묻는다. 무엇이 사라지는지 구체적으로 알려준다.
+            <div className="confirm-box" role="group" aria-label="후보 다시 받기 확인">
+              <p>
+                지금 후보와 고른 표시, 조사 결과가 모두 새 후보로 바뀌어요.
+                {respondents > 0 && <> 모은 응답 {respondents}명도 함께 사라져요.</>}
+              </p>
+              <button type="button" className="btn-primary" onClick={regenerate}>새 후보 받기</button>
+              <button type="button" className="btn-plain" onClick={() => setConfirming(false)}>취소</button>
+            </div>
+          )}
         </>
       )}
     </section>

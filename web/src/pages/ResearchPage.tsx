@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { COPY, type ProjectView } from '@idea/shared';
 import { getProject } from '../api';
 import { ErrorBox } from '../components/ErrorBox';
+import { SurveyPanel } from '../components/SurveyPanel';
 
 export function ResearchPage() {
   const { id = '' } = useParams();
@@ -55,6 +56,7 @@ export function ResearchPage() {
               )}
             </section>
           ))}
+          <SurveyPanel view={view} onChange={setView} />
           <p>
             <Link className="btn-primary" to={`/p/${id}/scoring`}>
               점수 매기러 가기
