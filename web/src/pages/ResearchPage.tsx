@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { COPY, type ProjectView } from '@idea/shared';
 import { getProject } from '../api';
+import { Empty } from '../components/Empty';
 import { ErrorBox } from '../components/ErrorBox';
 import { SurveyPanel } from '../components/SurveyPanel';
 
@@ -22,7 +23,7 @@ export function ResearchPage() {
   const researched = view.candidates.filter(c => c.interested && c.research);
 
   return (
-    <section className="stack">
+    <section className="stack medium">
       <div className="page-head">
         <h1>비슷한 서비스</h1>
         {researched.length > 0 && (
@@ -30,50 +31,53 @@ export function ResearchPage() {
         )}
       </div>
       {researched.length === 0 ? (
-        <div className="sheet grid-paper empty">
-          <p>아직 찾아본 후보가 없어요.</p>
-          <Link className="btn btn-secondary" to={`/p/${id}/candidates`}>후보 고르러 가기</Link>
-        </div>
+        <Empty message="아직 찾아본 후보가 없어요.">
+          <Link className="btn btn-primary btn-small" to={`/p/${id}/candidates`}>후보 고르러 가기</Link>
+        </Empty>
       ) : (
         <>
-          <div className="sheet research-groups">
+          <div className="groups">
             {researched.map(c => (
-              <section key={c.id} aria-labelledby={`r-${c.id}`}>
-                <h2 id={`r-${c.id}`} className="idea">{c.title}</h2>
-                <div className="research-body">
-                  {c.research!.competitors.length === 0 ? (
-                    <p className="sub no-result">{COPY.noCompetitors}</p>
-                  ) : (
-                    <ul className="linklist">
-                      {c.research!.competitors.map(comp => (
-                        <li key={comp.url}>
-                          <p>
-                            <a href={comp.url} target="_blank" rel="noreferrer">
-                              {comp.name}
-                            </a>
-                            <span className="small sub host">{hostOf(comp.url)}</span>
-                          </p>
-                          <p>{comp.summary}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {c.research!.differentiation && (
-                    <div className="differentiation">
-                      <h3>차별화할 지점</h3>
-                      <p>{c.research!.differentiation}</p>
-                    </div>
-                  )}
-                </div>
+              <section key={c.id} className="tile group" aria-labelledby={`r-${c.id}`}>
+                <h2 id={`r-${c.id}`} className="h2">{c.title}</h2>
+                {c.research!.competitors.length === 0 ? (
+                  <p className="sub">{COPY.noCompetitors}</p>
+                ) : (
+                  <ul>
+                    {c.research!.competitors.map(comp => (
+                      <li key={comp.url}>
+                        <div className="found">
+                          <span className="found-icon" aria-hidden="true">{[...comp.name.trim()][0]}</span>
+                          <div className="found-text">
+                            <p>
+                              <a href={comp.url} target="_blank" rel="noreferrer">
+                                {comp.name}
+                              </a>
+                              <span className="small sub host">{hostOf(comp.url)}</span>
+                            </p>
+                            <p className="small sub">{comp.summary}</p>
+                          </div>
+                          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                            <path d="M7 4l5 5-5 5" fill="none" stroke="#7b828d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {c.research!.differentiation && (
+                  <div className="differentiation">
+                    <h3>차별화할 지점</h3>
+                    <p>{c.research!.differentiation}</p>
+                  </div>
+                )}
               </section>
             ))}
           </div>
           <SurveyPanel view={view} onChange={setView} />
-          <div className="actions-end">
-            <Link className="btn btn-primary btn-block-sm" to={`/p/${id}/scoring`}>
-              점수 매기러 가기
-            </Link>
-          </div>
+          <Link className="btn btn-primary btn-wide btn-lg" to={`/p/${id}/scoring`}>
+            점수 매기러 가기
+          </Link>
         </>
       )}
     </section>

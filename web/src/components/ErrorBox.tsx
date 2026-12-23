@@ -7,8 +7,8 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   const message = error instanceof ApiFailure ? error.message : '알 수 없는 오류가 발생했어요.';
   const notFound = error instanceof ApiFailure && error.status === 404;
   let action: ReactNode = null;
-  if (notFound) action = <Link to="/" className="btn btn-secondary">새로 시작하기</Link>;
-  else if (onRetry) action = <button type="button" className="btn btn-secondary" onClick={onRetry}>다시 시도</button>;
+  if (notFound) action = <Link to="/" className="btn btn-soft btn-small on-bg">새로 시작하기</Link>;
+  else if (onRetry) action = <button type="button" className="btn btn-soft btn-small on-bg" onClick={onRetry}>다시 시도</button>;
   return <Notice message={message} action={action} />;
 }
 

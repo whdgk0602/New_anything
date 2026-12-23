@@ -8,24 +8,36 @@ const STEPS = [
   { path: 'brief', label: '기획서' },
 ];
 
-/** 진행 단계. 순서가 있는 흐름이라 번호를 붙인다. 지나온 단계는 잉크, 지금 단계만 형광펜. */
+function useCurrentStep(): number {
+  const { pathname } = useLocation();
+  return STEPS.findIndex(s => pathname.endsWith(`/${s.path}`));
+}
+
+/** 진행 단계. 지나온 단계는 진한 글자, 지금 단계는 회색 알약 모양. */
 export function StepNav() {
   const { id } = useParams();
-  const { pathname } = useLocation();
-  const current = STEPS.findIndex(s => pathname.endsWith(`/${s.path}`));
+  const current = useCurrentStep();
   return (
-    <nav className="steps-nav" aria-label="진행 단계">
+    <nav aria-label="진행 단계">
       <ol className="steps">
         {STEPS.map((s, i) => (
-          <li key={s.path} className={i < current ? 'done' : i === current ? 'current' : undefined}>
-            {i > 0 && <span className="step-line" aria-hidden="true" />}
-            <NavLink to={`/p/${id}/${s.path}`} aria-current={i === current ? 'step' : undefined}>
-              <span className="step-no">{i + 1}</span>
-              <span>{s.label}</span>
+          <li key={s.path}>
+            <NavLink to={`/p/${id}/${s.path}`} aria-current={i === current ? 'step' : undefined} data-state={i < current ? 'done' : 'todo'}>
+              {s.label}
             </NavLink>
           </li>
         ))}
       </ol>
     </nav>
+  );
+}
+
+/** 머리글 아래 진행 막대. 같은 정보를 StepNav가 글로 알려 주므로 장식이다. */
+export function StepProgress() {
+  const current = useCurrentStep();
+  return (
+    <div className="progress" aria-hidden="true">
+      <div style={{ width: `${((current + 1) / STEPS.length) * 100}%` }} />
+    </div>
   );
 }

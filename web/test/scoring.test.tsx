@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 
 describe('점수 매기기', () => {
-  test('관심 후보만 행으로 보여주고 비슷한 서비스 수를 참고로 보여준다', async () => {
+  test('관심 후보만 카드로 보여주고 비슷한 서비스 수를 참고로 보여준다', async () => {
     renderAt('/p/x/scoring');
     expect(await screen.findByRole('radiogroup', { name: '후보a 차별성' })).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: '후보d 차별성' })).not.toBeInTheDocument();
@@ -157,8 +157,9 @@ describe('점수 매기기', () => {
     test('수요 칸은 점수, 응답 부족, 검증 안 함을 구분해 보여준다', async () => {
       vi.mocked(api.getProject).mockResolvedValue(withSurvey());
       renderAt('/p/x/scoring');
-      expect(await screen.findByRole('columnheader', { name: '수요' })).toBeInTheDocument();
-      const row = (title: string) => screen.getByRole('row', { name: new RegExp(`^${title}`) });
+      await screen.findByRole('region', { name: '후보a' });
+      const row = (title: string) => screen.getByRole('region', { name: title });
+      expect(within(row('후보a')).getByText('수요')).toBeInTheDocument();
       expect(within(row('후보a')).getByText('4.3점 (응답 5명)')).toBeInTheDocument();
       expect(within(row('후보b')).getByText('응답 2명 · 아직 반영 안 함')).toBeInTheDocument();
       expect(within(row('후보c')).getByText('검증 안 함')).toBeInTheDocument();

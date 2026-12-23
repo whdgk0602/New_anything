@@ -54,23 +54,23 @@ export function SurveyPage() {
 
   return (
     <main className="survey-page">
-      <p className="wordmark">
+      <p className="brand">
         <Logo />
         <span>아이디어 공책</span>
       </p>
       <h1>이런 서비스, 필요할까요?</h1>
       {notice ? (
-        <p className="sheet survey-notice">{notice}</p>
+        <p className="tile survey-notice">{notice}</p>
       ) : (
         <>
           <p className="sub">친구가 만들 프로젝트 아이디어예요. 후보마다 두 가지만 골라 주세요. 1분이면 끝나요.</p>
           {survey.candidates.map(c => (
-            <fieldset key={c.id} className="sheet survey-item">
-              <legend className="idea">{c.title}</legend>
-              <dl>
-                <dt>해결할 문제</dt>
+            <fieldset key={c.id} className="tile survey-item">
+              <legend className="h2">{c.title}</legend>
+              <dl className="choice-detail">
+                <dt className="key">해결할 문제</dt>
                 <dd>{c.problem}</dd>
-                <dt>쓸 사람</dt>
+                <dt className="key">쓸 사람</dt>
                 <dd>{c.target}</dd>
               </dl>
               <RadioRow
@@ -89,12 +89,12 @@ export function SurveyPage() {
               />
             </fieldset>
           ))}
-          <label className="field survey-comment">
+          <label className="tile field">
             <span>한 줄 의견 (선택)</span>
-            <textarea maxLength={200} rows={2} value={comment} onChange={e => setComment(e.target.value)} />
+            <textarea className="input" maxLength={200} rows={2} value={comment} onChange={e => setComment(e.target.value)} />
           </label>
           <ErrorBox error={sendError} />
-          <button type="button" className="btn btn-primary btn-lg" disabled={!complete || sending} onClick={send}>
+          <button type="button" className="btn btn-primary btn-lg btn-wide" disabled={!complete || sending} onClick={send}>
             {sending ? '보내는 중…' : '응답 보내기'}
           </button>
         </>
@@ -112,7 +112,7 @@ function RadioRow(props: {
   return (
     <div className="question" role="radiogroup" aria-label={question}>
       <span className="question-label" aria-hidden="true">{question}</span>
-      <div className="seg seg-lg">
+      <div className="pick">
         {options.map(o => (
           <label key={o.value}>
             <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />

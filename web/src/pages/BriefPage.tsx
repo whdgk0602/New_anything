@@ -1,15 +1,22 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { COPY, type Brief, type ProjectView, type ValidationStatus } from '@idea/shared';
 import { generateBrief, getProject, saveBrief, type BriefBody } from '../api';
+import { Empty } from '../components/Empty';
 import { ErrorBox, Notice } from '../components/ErrorBox';
-import { Working } from '../components/Working';
-import '../print.css';
+import { Spinner, Working } from '../components/Working';
+import { fitToPaper, type PaperFit } from '../paper';
 
 const VALIDATION_TEXT: Record<ValidationStatus, string> = {
   not_conducted: COPY.validationNotConducted,
   conducted: COPY.validationConducted,
 };
+
+/** 이보다 길면 일정이 가로 전체를 두 칸으로 쓴다. */
+const LONG_SCHEDULE = 10;
+
+const OVERFLOW_NOTICE = '내용이 길어서 A4 한 장을 넘어요. 지금 저장하면 다음 장으로 이어져요. 한 장에 맞추려면 "수정"에서 내용을 줄여 주세요.';
 
 const SCHEDULE_FORMAT_ERROR = '일정은 한 줄에 "1주차: 할 일"처럼 적어 주세요.';
 
@@ -44,12 +51,33 @@ export function BriefPage() {
   const [error, setError] = useState<unknown>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const sheetRef = useRef<HTMLElement>(null);
+  const [fit, setFit] = useState<PaperFit>({ density: 0, overflow: false });
 
   const load = () => {
     setLoadError(null);
     getProject(id).then(setView).catch(setLoadError);
   };
   useEffect(load, [id]);
+
+  const measure = () => {
+    if (sheetRef.current) setFit(fitToPaper(sheetRef.current));
+  };
+  // 내용이 바뀌면 화면에 그리기 전에 인쇄 높이를 다시 잰다. 글꼴이 늦게 오면 줄바꿈이 달라지므로 글꼴이 온 뒤에 한 번 더 잰다.
+  useLayoutEffect(() => {
+    if (!view?.brief || draft) return;
+    let active = true;
+    measure();
+    document.fonts?.ready.then(() => active && measure());
+    return () => {
+      active = false;
+    };
+  }, [view, draft]);
+
+  function print() {
+    flushSync(measure); // 인쇄 창이 열리면 화면이 멈추므로, 글자 크기를 먼저 반영한다
+    window.print();
+  }
 
   if (loadError) return <ErrorBox error={loadError} onRetry={load} />;
   if (!view) return <p className="sub">불러오는 중…</p>;
@@ -69,27 +97,29 @@ export function BriefPage() {
 
   if (!brief) {
     return (
-      <section className="stack">
+      <section className="stack medium">
         <h1>기획서</h1>
         {view.finalCandidateId ? (
-          <div className="sheet empty">
-            <p>고른 아이디어로 한 장 기획서 초안을 만들어요.</p>
+          <>
+            <Empty message="고른 아이디어로 한 장 기획서 초안을 만들어요.">
+              <button type="button" className="btn btn-primary btn-wrap" disabled={busy} onClick={create}>
+                {busy && <Spinner />}
+                {busy ? '기획서 초안을 쓰고 있어요…' : '기획서 만들기'}
+              </button>
+            </Empty>
             <ErrorBox error={error} />
             {busy && <Working />}
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={create}>
-              {busy ? '기획서 초안을 쓰고 있어요…' : '기획서 만들기'}
-            </button>
-          </div>
+          </>
         ) : (
-          <div className="sheet grid-paper empty">
-            <p>아직 아이디어를 고르지 않았어요.</p>
-            <Link className="btn btn-secondary" to={`/p/${id}/scoring`}>점수 매기러 가기</Link>
-          </div>
+          <Empty message="아직 아이디어를 고르지 않았어요.">
+            <Link className="btn btn-primary btn-small" to={`/p/${id}/scoring`}>점수 매기러 가기</Link>
+          </Empty>
         )}
       </section>
     );
   }
 
+  const longSchedule = brief.schedule.length > LONG_SCHEDULE;
   const set = (key: keyof Draft, value: string) => setDraft(d => (d ? { ...d, [key]: value } : d));
 
   function startEdit() {
@@ -118,23 +148,27 @@ export function BriefPage() {
   }
 
   return (
-    <div className="brief-layout">
-      <div className="brief-aside no-print">
+    <div className="stack brief-page">
+      <div className="brief-bar no-print">
         <h1>기획서</h1>
         {!draft && (
           <div className="actions-row">
-            <button type="button" className="btn btn-primary" onClick={() => window.print()}>
-              PDF로 저장
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={startEdit}>
+            <button type="button" className="btn btn-soft btn-small on-bg" onClick={startEdit}>
               수정
+            </button>
+            <button type="button" className="btn btn-primary btn-small" onClick={print}>
+              PDF로 저장
             </button>
           </div>
         )}
       </div>
 
-      <div className="sheet brief-frame">
-        <article className="brief-sheet">
+      {fit.overflow && !draft && (
+        <p className="tile no-print" role="status">{OVERFLOW_NOTICE}</p>
+      )}
+
+      <div className="brief-frame">
+        <article className="brief-sheet" ref={sheetRef} data-density={fit.density}>
           <header className="brief-head">
             <p className="eyebrow">기획서</p>
             <h2>
@@ -146,23 +180,23 @@ export function BriefPage() {
             <form className="brief-edit no-print" onSubmit={save}>
               <label className="field">
                 <span>문제</span>
-                <textarea rows={3} value={draft.problem} onChange={e => set('problem', e.target.value)} />
+                <textarea className="input" rows={3} value={draft.problem} onChange={e => set('problem', e.target.value)} />
               </label>
               <label className="field">
                 <span>타깃</span>
-                <textarea rows={2} value={draft.target} onChange={e => set('target', e.target.value)} />
+                <textarea className="input" rows={2} value={draft.target} onChange={e => set('target', e.target.value)} />
               </label>
               <label className="field">
                 <span>기존 서비스와의 차이</span>
-                <textarea rows={3} value={draft.differentiation} onChange={e => set('differentiation', e.target.value)} />
+                <textarea className="input" rows={3} value={draft.differentiation} onChange={e => set('differentiation', e.target.value)} />
               </label>
               <label className="field">
                 <span>만들 기능 (한 줄에 하나)</span>
-                <textarea rows={5} value={draft.scope} onChange={e => set('scope', e.target.value)} />
+                <textarea className="input" rows={5} value={draft.scope} onChange={e => set('scope', e.target.value)} />
               </label>
               <label className="field">
                 <span>일정 (한 줄에 "주차: 할 일")</span>
-                <textarea rows={6} value={draft.schedule} onChange={e => set('schedule', e.target.value)} />
+                <textarea className="input" rows={6} value={draft.schedule} onChange={e => set('schedule', e.target.value)} />
               </label>
               {formError && <Notice message={formError} />}
               <ErrorBox error={error} />
@@ -170,26 +204,26 @@ export function BriefPage() {
                 <button type="submit" className="btn btn-primary" disabled={busy}>
                   저장
                 </button>
-                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setDraft(null)}>
+                <button type="button" className="btn btn-soft" disabled={busy} onClick={() => setDraft(null)}>
                   취소
                 </button>
               </div>
             </form>
           ) : (
             <dl className="brief-rows">
-              <div>
+              <div className="wide">
                 <dt>문제</dt>
                 <dd>{brief.problem}</dd>
               </div>
-              <div>
+              <div className="wide">
                 <dt>타깃</dt>
                 <dd>{brief.target}</dd>
               </div>
-              <div>
+              <div className="wide">
                 <dt>기존 서비스와의 차이</dt>
                 <dd>{brief.differentiation}</dd>
               </div>
-              <div>
+              <div className={longSchedule ? 'wide' : undefined}>
                 <dt>만들 기능 범위</dt>
                 <dd>
                   <ul className="scope">
@@ -199,7 +233,7 @@ export function BriefPage() {
                   </ul>
                 </dd>
               </div>
-              <div>
+              <div className={longSchedule ? 'wide' : undefined}>
                 <dt>일정</dt>
                 <dd>
                   <ol className="schedule">
@@ -217,7 +251,17 @@ export function BriefPage() {
 
           {/* 근거는 저장된 조사·응답 데이터로 채운다. 수정 중에도 그대로 보이고, 사용자가 고칠 수 없다. */}
           <dl className="brief-rows evidence">
-            <div>
+            <div className="wide brief-tile">
+              <dt>실제 반응</dt>
+              <dd>
+                {brief.evidence.validation ? (
+                  <Validation v={brief.evidence.validation} />
+                ) : (
+                  <p className="validation">{VALIDATION_TEXT[brief.evidence.validationStatus]}</p>
+                )}
+              </dd>
+            </div>
+            <div className="wide">
               <dt>근거</dt>
               <dd>
                 {brief.evidence.competitors.length === 0 ? (
@@ -229,21 +273,11 @@ export function BriefPage() {
                         <a href={c.url} target="_blank" rel="noreferrer">
                           {c.name}
                         </a>
-                        <span className="print-url"> ({c.url})</span>
+                        <span className="url"> {c.url}</span>
                         {c.summary && <p className="summary">{c.summary}</p>}
                       </li>
                     ))}
                   </ul>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>실제 반응</dt>
-              <dd>
-                {brief.evidence.validation ? (
-                  <Validation v={brief.evidence.validation} />
-                ) : (
-                  <p className="validation">{VALIDATION_TEXT[brief.evidence.validationStatus]}</p>
                 )}
               </dd>
             </div>
@@ -256,15 +290,29 @@ export function BriefPage() {
 
 /** 수요 검증 결과. 응답 수와 항목별 수, 응답자 의견(최대 3개). */
 function Validation({ v }: { v: NonNullable<Brief['evidence']['validation']> }) {
+  const row = (label: string, count: number) => (
+    <li>
+      <span>{label}</span>
+      <span className="bar" aria-hidden="true"><i style={{ width: `${(count / v.responses) * 100}%` }} /></span>
+      <span className="num">{count}명</span>
+    </li>
+  );
   return (
-    <div className="validation-result">
+    <>
       <p className="validation">실제 사용자 검증: 응답 {v.responses}명</p>
-      <p className="validation-counts">겪어봤다 {v.experienced}명 · 쓰겠다 {v.yes}명 · 아마도 {v.maybe}명 · 안 쓰겠다 {v.no}명</p>
+      <div className="validation-bars">
+        <ul>{row('겪어봤다', v.experienced)}</ul>
+        <ul>
+          {row('쓰겠다', v.yes)}
+          {row('아마도', v.maybe)}
+          {row('안 쓰겠다', v.no)}
+        </ul>
+      </div>
       {v.comments.length > 0 && (
         <ul className="validation-comments" aria-label="응답자 의견">
           {v.comments.map((c, i) => <li key={i}>{c}</li>)}
         </ul>
       )}
-    </div>
+    </>
   );
 }

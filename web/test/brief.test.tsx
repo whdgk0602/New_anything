@@ -126,6 +126,50 @@ describe('기획서', () => {
     print.mockRestore();
   });
 
+  describe('인쇄 높이 검사', () => {
+    // jsdom은 높이를 계산하지 않으므로, 글자 크기 단계마다 잰 높이를 정해 준다. A4 한 장은 약 1120px이다.
+    const mockHeights = (heights: Record<string, number>) =>
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return heights[this.dataset.density ?? '0'] ?? 0;
+      });
+    const sheet = () => screen.getByRole('article');
+    const notice = () => screen.queryByText(/A4 한 장을 넘어요/);
+
+    afterEach(() => vi.restoreAllMocks());
+
+    test('한 장에 들어가면 시안 크기를 그대로 쓴다', async () => {
+      mockHeights({ 0: 1100, 1: 1000, 2: 900 });
+      vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+      renderAt('/p/x/brief');
+      await screen.findByRole('button', { name: 'PDF로 저장' });
+      expect(sheet()).toHaveAttribute('data-density', '0');
+      expect(notice()).not.toBeInTheDocument();
+    });
+
+    test('조금 넘치면 한 장에 들어가는 가장 큰 글자 단계로 줄인다', async () => {
+      mockHeights({ 0: 1300, 1: 1110, 2: 950 });
+      vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+      renderAt('/p/x/brief');
+      await screen.findByRole('button', { name: 'PDF로 저장' });
+      expect(sheet()).toHaveAttribute('data-density', '1');
+      expect(notice()).not.toBeInTheDocument();
+    });
+
+    test('가장 작은 글자로도 넘치면 알려 주고, 내용을 줄이면 안내가 사라진다', async () => {
+      const heights = mockHeights({ 0: 2000, 1: 1700, 2: 1400 });
+      vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+      vi.mocked(api.saveBrief).mockImplementation(async (_id, body) => viewWithBrief(brief(body)));
+      const { user } = renderAt('/p/x/brief');
+      await screen.findByRole('button', { name: 'PDF로 저장' });
+      expect(notice()).toBeInTheDocument();
+      heights.mockReturnValue(900);
+      await user.click(screen.getByRole('button', { name: '수정' }));
+      await user.click(screen.getByRole('button', { name: '저장' }));
+      await screen.findByRole('button', { name: 'PDF로 저장' });
+      expect(notice()).not.toBeInTheDocument();
+    });
+  });
+
   test('최종 선택은 했지만 기획서가 없으면 만들기 버튼을 보여준다', async () => {
     vi.mocked(api.getProject).mockResolvedValue(viewWithBrief(null));
     vi.mocked(api.generateBrief).mockResolvedValue(viewWithBrief());
@@ -148,7 +192,9 @@ describe('기획서', () => {
     })));
     renderAt('/p/x/brief');
     expect(await screen.findByText('실제 사용자 검증: 응답 5명')).toBeInTheDocument();
-    expect(screen.getByText('겪어봤다 4명 · 쓰겠다 3명 · 아마도 1명 · 안 쓰겠다 1명')).toBeInTheDocument();
+    for (const [label, count] of [['겪어봤다', '4명'], ['쓰겠다', '3명'], ['아마도', '1명'], ['안 쓰겠다', '1명']]) {
+      expect(screen.getByText(label).closest('li')).toHaveTextContent(`${label}${count}`);
+    }
     const comments = screen.getByRole('list', { name: '응답자 의견' });
     expect(comments).toHaveTextContent('꼭 필요해요');
     expect(comments).toHaveTextContent('알림이 있으면 좋겠어요');
