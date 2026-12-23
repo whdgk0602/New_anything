@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_WEIGHTS, type Candidate, type DemandAnswer, type Project, type ProjectView, type SurveyView } from '@idea/shared';
+import { DEFAULT_WEIGHTS, type Candidate, type DemandAnswer, type Project, type ProjectSummary, type ProjectView, type SurveyView } from '@idea/shared';
 
 import type { Queryable } from './db';
 import { computeDemand } from '../flow/demand';
@@ -75,6 +75,27 @@ export async function getProject(q: Queryable, id: string, sessionId: string): P
   if (!row) return null;
   const survey = await getSurveyByProject(q, id);
   return { ...toProject(row), candidates: await listCandidates(q, id), survey: survey && (await toSurveyView(q, survey)) };
+}
+
+/**
+ * 이 세션에서 하던 기록을 최근 것부터 돌려준다. 질문에 답하지 않고 나간 빈 기록은 뺀다.
+ * 이름은 최종 아이디어 제목이고, 아직 고르지 않았으면 처음 적은 답이다.
+ */
+export async function listProjects(q: Queryable, sessionId: string): Promise<ProjectSummary[]> {
+  const rows = await q.query<{ id: string; step: Project['step']; profile_json: NonNullable<Project['profile']>; final_title: string | null; respondents: number }>(
+    `SELECT p.id, p.step, p.profile_json, c.title AS final_title,
+            (SELECT count(*)::int FROM responses r JOIN surveys s ON s.id = r.survey_id WHERE s.project_id = p.id) AS respondents
+     FROM projects p LEFT JOIN candidates c ON c.id = p.final_candidate_id
+     WHERE p.session_id = $1 AND p.profile_json IS NOT NULL
+     ORDER BY p.updated_at DESC LIMIT 20`,
+    [sessionId],
+  );
+  return rows.map(r => ({
+    id: r.id,
+    step: r.step,
+    title: r.final_title ?? Object.values(r.profile_json.answers).find(a => a.trim() !== '')?.slice(0, 60) ?? '',
+    respondents: r.respondents,
+  }));
 }
 
 const projectColumns = {

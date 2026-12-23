@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { QUESTIONS, type Constraints, type Profile, type QuestionKey } from '@idea/shared';
+import { QUESTIONS, type Constraints, type Profile, type ProjectView, type QuestionKey } from '@idea/shared';
 import { generateCandidates, getProject, saveProfile } from '../api';
+import { ConfirmBox, RegenerateWarning } from '../components/ConfirmBox';
 import { ErrorBox } from '../components/ErrorBox';
 import { Spinner, Working } from '../components/Working';
 
@@ -54,17 +55,29 @@ export function ProfilePage() {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<ProjectView | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     getProject(id)
-      .then(p => p.profile && setForm(fromProfile(p.profile)))
+      .then(p => {
+        setView(p);
+        if (p.profile) setForm(fromProfile(p.profile));
+      })
       .catch(setLoadError);
   }, [id]);
 
   const setAnswer = (key: QuestionKey, value: string) => setForm(f => ({ ...f, answers: { ...f.answers, [key]: value } }));
 
-  async function submit(e: FormEvent) {
+  // 이미 받은 후보가 있으면 새 후보로 바뀌므로 먼저 묻는다.
+  function submit(e: FormEvent) {
     e.preventDefault();
+    if (view && view.candidates.length > 0) setConfirming(true);
+    else void send();
+  }
+
+  async function send() {
+    setConfirming(false);
     setBusy(true);
     setError(null);
     try {
@@ -128,7 +141,12 @@ export function ProfilePage() {
 
       <ErrorBox error={error} />
       {busy && <Working />}
-      <button type="submit" className="btn btn-primary btn-wide btn-lg" disabled={busy}>
+      {confirming && (
+        <ConfirmBox label="후보 다시 받기 확인" confirmText="새 후보 받기" onConfirm={send} onCancel={() => setConfirming(false)}>
+          <RegenerateWarning respondents={view?.survey?.respondents ?? 0} hasBrief={!!view?.brief} />
+        </ConfirmBox>
+      )}
+      <button type="submit" className="btn btn-primary btn-wide btn-lg" disabled={busy || confirming}>
         {busy && <Spinner />}
         {busy ? 'AI가 후보를 만들고 있어요…' : '후보 받기'}
       </button>

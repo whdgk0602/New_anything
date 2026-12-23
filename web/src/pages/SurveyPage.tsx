@@ -91,7 +91,7 @@ export function SurveyPage() {
           ))}
           <label className="tile field">
             <span>한 줄 의견 (선택)</span>
-            <textarea className="input" maxLength={200} rows={2} value={comment} onChange={e => setComment(e.target.value)} />
+            <textarea className="input" maxLength={200} rows={2} placeholder="어떤 아이디어에 대한 의견인지 함께 적어 주세요" value={comment} onChange={e => setComment(e.target.value)} />
           </label>
           <ErrorBox error={sendError} />
           <button type="button" className="btn btn-primary btn-lg btn-wide" disabled={!complete || sending} onClick={send}>

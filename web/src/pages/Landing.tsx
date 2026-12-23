@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { createProject } from '../api';
 import { ErrorBox } from '../components/ErrorBox';
 import { Logo } from '../components/Logo';
+import { ResumeList } from '../components/ResumeList';
 
 const CROSSED = [
   { idea: '배달 앱', why: '이미 있음' },
@@ -45,6 +46,7 @@ export function Landing() {
               {busy ? '준비하고 있어요…' : '시작하기'}
             </button>
             <ErrorBox error={error} onRetry={start} />
+            <ResumeList />
           </div>
           <Notebook />
         </div>

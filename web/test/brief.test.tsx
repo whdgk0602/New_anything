@@ -195,6 +195,7 @@ describe('기획서', () => {
     for (const [label, count] of [['겪어봤다', '4명'], ['쓰겠다', '3명'], ['아마도', '1명'], ['안 쓰겠다', '1명']]) {
       expect(screen.getByText(label).closest('li')).toHaveTextContent(`${label}${count}`);
     }
+    expect(screen.getByText('응답자 의견 (함께 물어본 후보 전체에 대한 의견이에요)')).toBeInTheDocument();
     const comments = screen.getByRole('list', { name: '응답자 의견' });
     expect(comments).toHaveTextContent('꼭 필요해요');
     expect(comments).toHaveTextContent('알림이 있으면 좋겠어요');

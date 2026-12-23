@@ -50,3 +50,5 @@ CREATE TABLE IF NOT EXISTS responses (
 );
 
 CREATE INDEX IF NOT EXISTS idx_responses_survey ON responses(survey_id, seq);
+
+CREATE INDEX IF NOT EXISTS idx_projects_session ON projects(session_id, updated_at);

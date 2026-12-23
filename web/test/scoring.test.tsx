@@ -142,6 +142,42 @@ describe('점수 매기기', () => {
     expect(await screen.findByRole('link', { name: '후보 고르러 가기' })).toHaveAttribute('href', '/p/x/candidates');
   });
 
+  describe('기획서가 이미 있을 때', () => {
+    const s: CriterionScores = { feasibility: 4, differentiation: 4, interest: 4 };
+    const withBrief = (): ProjectView => ({
+      ...baseView([cand('a', { scores: s, shortlisted: true }), cand('b', { scores: s, shortlisted: true })]),
+      finalCandidateId: 'a',
+      brief: { title: '후보a', problem: 'p', target: 't', differentiation: 'd', scope: ['f'], schedule: [{ week: 1, task: 't' }], evidence: { competitors: [], validationStatus: 'not_conducted' } },
+    });
+    beforeEach(() => {
+      vi.mocked(api.saveScores).mockReset().mockResolvedValue({ ...withBrief(), ranking: [{ id: 'a', total: 4 }, { id: 'b', total: 4 }] });
+      vi.mocked(api.chooseFinal).mockReset().mockResolvedValue(withBrief());
+      vi.mocked(api.generateBrief).mockReset().mockResolvedValue(withBrief());
+      vi.mocked(api.getProject).mockResolvedValue(withBrief());
+    });
+
+    test('점수를 바꾸면 기획서가 지워진다고 묻고, 확인해야 저장한다', async () => {
+      const { user } = renderAt('/p/x/scoring');
+      await user.click(within(await screen.findByRole('radiogroup', { name: '후보a 차별성' })).getByRole('radio', { name: '1' }));
+      await user.click(screen.getByRole('button', { name: '순위 보기' }));
+      const box = screen.getByRole('group', { name: '점수 바꾸기 확인' });
+      expect(api.saveScores).not.toHaveBeenCalled();
+      await user.click(within(box).getByRole('button', { name: '순위 다시 매기기' }));
+      expect(api.saveScores).toHaveBeenCalled();
+    });
+
+    test('점수가 그대로면 묻지 않고, 아이디어를 다시 정할 때 묻는다', async () => {
+      const { user } = renderAt('/p/x/scoring');
+      await user.click(await screen.findByRole('button', { name: '순위 보기' }));
+      expect(api.saveScores).toHaveBeenCalled();
+      await user.click((await screen.findAllByRole('button', { name: '이 아이디어로 정하기' }))[0]);
+      const box = screen.getByRole('group', { name: '기획서 새로 만들기 확인' });
+      expect(api.chooseFinal).not.toHaveBeenCalled();
+      await user.click(within(box).getByRole('button', { name: '새로 만들기' }));
+      expect(api.chooseFinal).toHaveBeenCalledWith('x', 'a');
+    });
+  });
+
   describe('수요', () => {
     const withSurvey = (): ProjectView => ({
       ...baseView(),

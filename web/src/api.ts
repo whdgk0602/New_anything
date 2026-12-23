@@ -1,4 +1,4 @@
-import type { Brief, CriterionScores, Profile, ProjectView, PublicSurvey, ResponseBody, Weights } from '@idea/shared';
+import type { Brief, CriterionScores, Profile, ProjectSummary, ProjectView, PublicSurvey, ResponseBody, Weights } from '@idea/shared';
 
 /** 서버가 돌려준 오류. message는 화면에 그대로 보여줄 한국어 문구다. */
 export class ApiFailure extends Error {
@@ -30,6 +30,7 @@ export type Ranking = { id: string; total: number }[];
 export type BriefBody = Pick<Brief, 'problem' | 'target' | 'differentiation' | 'scope' | 'schedule'>;
 
 export const createProject = () => request<ProjectView>('POST', '/projects');
+export const listProjects = () => request<ProjectSummary[]>('GET', '/projects');
 export const getProject = (id: string) => request<ProjectView>('GET', `/projects/${id}`);
 export const saveProfile = (id: string, profile: Profile) => request<ProjectView>('PUT', `/projects/${id}/profile`, profile);
 export const generateCandidates = (id: string) => request<ProjectView>('POST', `/projects/${id}/candidates/generate`);

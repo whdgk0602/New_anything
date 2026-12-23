@@ -1,7 +1,7 @@
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { COPY, type ProjectView } from '@idea/shared';
-import { closeSurvey, createProject, createSurvey, deleteSurvey, getCandidateOwner, getProject, replaceCandidates, updateCandidate, updateProject } from '../db/repo';
+import { closeSurvey, createProject, createSurvey, deleteSurvey, getCandidateOwner, getProject, listProjects, replaceCandidates, updateCandidate, updateProject } from '../db/repo';
 import { ApiError } from '../errors';
 import type { DB } from '../db/db';
 import type { LlmClient } from '../llm/client';
@@ -55,6 +55,11 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
   router.post('/projects', async (req, res) => {
     const project = await createProject(db, await ensureSession(db, req, res, secureCookies));
     res.status(201).json(await view(req, project.id));
+  });
+
+  // 첫 화면의 "이어서 하기". 처음 온 사람에게는 세션을 만들지 않고 빈 목록을 준다.
+  router.get('/projects', async (req, res) => {
+    res.json(req.sessionId ? await listProjects(db, req.sessionId) : []);
   });
 
   router.get('/projects/:id', async (req, res) => {
@@ -181,7 +186,9 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     const { candidateId } = parseBody(finalSchema, req.body, 'INVALID_BODY');
     const candidate = project.candidates.find(c => c.id === candidateId);
     if (!candidate?.shortlisted) throw new ApiError(400, 'NOT_SHORTLISTED', '상위 후보 중에서 골라 주세요.');
-    await updateProject(db, project.id, { finalCandidateId: candidateId, step: 'brief' });
+    // 다른 아이디어로 바꾸면 이전 기획서를 비운다. 남겨 두면 새 초안을 만들다 실패했을 때 옛 기획서가 새 선택의 것처럼 보인다.
+    const changed = candidateId !== project.finalCandidateId;
+    await updateProject(db, project.id, { finalCandidateId: candidateId, step: 'brief', ...(changed && { brief: null }) });
     res.json(await view(req, project.id));
   });
 

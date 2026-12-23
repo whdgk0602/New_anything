@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { ProjectView } from '@idea/shared';
-import { generateCandidates, getProject, runResearch, setInterested } from '../api';
+import { generateCandidates, getProject, runResearch } from '../api';
+import { createInterestSaver } from '../interest';
+import { ConfirmBox, RegenerateWarning } from '../components/ConfirmBox';
 import { Empty } from '../components/Empty';
 import { ErrorBox } from '../components/ErrorBox';
 import { Spinner, Working } from '../components/Working';
@@ -16,6 +18,7 @@ export function CandidatesPage() {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [confirming, setConfirming] = useState(false);
+  const [saver] = useState(createInterestSaver);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
 
   const load = () => {
@@ -31,13 +34,17 @@ export function CandidatesPage() {
   const respondents = view.survey?.respondents ?? 0;
   const canResearch = selected >= 3 && selected <= 5;
 
-  async function toggle(candidateId: string, interested: boolean) {
+  const mark = (candidateId: string, interested: boolean) =>
+    setView(v => v && { ...v, candidates: v.candidates.map(c => (c.id === candidateId ? { ...c, interested } : c)) });
+
+  // 누르는 즉시 표시를 바꾸고 저장은 뒤에서 한다. 저장에 실패하면 저장된 상태로 되돌리고 알린다.
+  function toggle(candidateId: string, interested: boolean) {
     setError(null);
-    try {
-      setView(await setInterested(candidateId, interested));
-    } catch (err) {
+    mark(candidateId, interested);
+    saver.save(candidateId, interested, (saved, err) => {
+      mark(candidateId, saved);
       setError(err);
-    }
+    });
   }
 
   async function research() {
@@ -45,6 +52,7 @@ export function CandidatesPage() {
     setProgress({ done: 0, total });
     setBusy('research');
     setError(null);
+    if (!(await saver.flush())) return setBusy(null); // 저장 못 한 선택이 있으면 되돌린 화면을 먼저 보게 한다
     try {
       // 서버는 요청 한 번에 후보 하나만 조사한다. 남은 후보가 없을 때까지 부르며 진행 상황을 보여준다.
       for (let remaining = total; remaining > 0; ) {
@@ -63,6 +71,7 @@ export function CandidatesPage() {
     setConfirming(false);
     setBusy('regenerate');
     setError(null);
+    await saver.flush();
     try {
       setView(await generateCandidates(id));
     } catch (err) {
@@ -91,17 +100,9 @@ export function CandidatesPage() {
       </div>
 
       {confirming && (
-        // 브라우저 확인 창 대신 화면 안에서 묻는다. 무엇이 사라지는지 구체적으로 알려준다.
-        <div className="tile confirm" role="group" aria-label="후보 다시 받기 확인">
-          <p>
-            지금 후보와 고른 표시, 조사 결과가 모두 새 후보로 바뀌어요.
-            {respondents > 0 && <> 모은 응답 {respondents}명도 함께 사라져요.</>}
-          </p>
-          <div className="actions-row">
-            <button type="button" className="btn btn-soft btn-small" onClick={() => setConfirming(false)}>취소</button>
-            <button type="button" className="btn btn-primary btn-small" onClick={regenerate}>새 후보 받기</button>
-          </div>
-        </div>
+        <ConfirmBox label="후보 다시 받기 확인" confirmText="새 후보 받기" onConfirm={regenerate} onCancel={() => setConfirming(false)}>
+          <RegenerateWarning respondents={respondents} hasBrief={view.brief !== null} />
+        </ConfirmBox>
       )}
 
       {view.candidates.length === 0 ? (

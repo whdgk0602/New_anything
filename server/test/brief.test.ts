@@ -136,3 +136,13 @@ describe('수요 검증 결과', () => {
     expect(res.body.brief.evidence).toEqual({ competitors: expect.any(Array), validationStatus: 'not_conducted' });
   });
 });
+
+test('다른 아이디어로 바꾸면 이전 기획서를 비우고, 같은 아이디어면 그대로 둔다', async () => {
+  const { agent, id } = await projectAtFinal(goodBrief);
+  const { body: made } = await agent.post(`/api/projects/${id}/brief/generate`).expect(200);
+  const same = await agent.post(`/api/projects/${id}/final`).send({ candidateId: made.finalCandidateId }).expect(200);
+  expect(same.body.brief).not.toBeNull();
+  const other = made.candidates.find((c: Candidate) => c.shortlisted && c.id !== made.finalCandidateId);
+  const changed = await agent.post(`/api/projects/${id}/final`).send({ candidateId: other.id }).expect(200);
+  expect(changed.body.brief).toBeNull();
+});

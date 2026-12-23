@@ -1,15 +1,16 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import * as api from '../src/api';
 import { ApiFailure } from '../src/api';
 import { emptyProjectView, renderAt } from './utils';
 
 vi.mock('../src/api', async importOriginal => {
   const actual = await importOriginal<typeof import('../src/api')>();
-  return { ...actual, getProject: vi.fn(), saveProfile: vi.fn(), generateCandidates: vi.fn(), createProject: vi.fn() };
+  return { ...actual, getProject: vi.fn(), saveProfile: vi.fn(), generateCandidates: vi.fn(), createProject: vi.fn(), listProjects: vi.fn() };
 });
 
 beforeEach(() => {
   vi.mocked(api.getProject).mockResolvedValue(emptyProjectView);
+  vi.mocked(api.listProjects).mockResolvedValue([]);
 });
 
 const Q1 = '최근 한 달 동안 귀찮았던 일은?';
@@ -72,4 +73,39 @@ test('시작하기를 누르면 새 기록을 만들고 질문 화면으로 간�
   await user.click(screen.getByRole('button', { name: '시작하기' }));
   expect(await screen.findByLabelText(Q1)).toBeInTheDocument();
   await waitFor(() => expect(api.getProject).toHaveBeenCalledWith('new1'));
+});
+
+test('이미 받은 후보가 있으면 확인한 뒤에만 새 후보를 받는다', async () => {
+  const profile = { answers: { recentHassle: '예전 답', appRegret: '', repeatInefficiency: '', interests: '' }, experience: '', constraints: { periodWeeks: 4, budgetKrw: 0, skills: [], skillLevel: 'beginner' as const } };
+  vi.mocked(api.saveProfile).mockClear();
+  vi.mocked(api.saveProfile).mockResolvedValue(emptyProjectView);
+  vi.mocked(api.generateCandidates).mockResolvedValue(emptyProjectView);
+  vi.mocked(api.getProject).mockResolvedValue({
+    ...emptyProjectView, profile,
+    candidates: [{ id: 'c1', projectId: 'x', title: '후보', problem: 'p', target: 't', interested: true, shortlisted: false, scores: null, research: null }],
+    survey: { id: 's', closed: false, candidateIds: ['c1'], respondents: 4, results: {}, comments: [] },
+  });
+  const { user } = renderAt('/p/x/profile');
+  await screen.findByDisplayValue('예전 답');
+  await user.click(screen.getByRole('button', { name: '후보 받기' }));
+  const box = screen.getByRole('group', { name: '후보 다시 받기 확인' });
+  expect(box).toHaveTextContent('모은 응답 4명도 함께 사라져요.');
+  expect(api.saveProfile).not.toHaveBeenCalled();
+  await user.click(within(box).getByRole('button', { name: '새 후보 받기' }));
+  await waitFor(() => expect(api.saveProfile).toHaveBeenCalled());
+});
+
+test('첫 화면에서 하던 기록을 단계에 맞는 화면으로 이어서 연다', async () => {
+  vi.mocked(api.listProjects).mockResolvedValue([
+    { id: 'p1', step: 'scoring', title: '동아리 회비 정산', respondents: 3 },
+    ...[2, 3, 4].map(n => ({ id: `p${n}`, step: 'candidates' as const, title: `기록${n}`, respondents: 0 })),
+  ]);
+  const { user } = renderAt('/');
+  const nav = await screen.findByRole('navigation', { name: '이어서 하기' });
+  const first = within(nav).getAllByRole('link')[0];
+  expect(first).toHaveAttribute('href', '/p/p1/scoring');
+  expect(first).toHaveTextContent('점수 단계 · 응답 3명');
+  expect(within(nav).getAllByRole('link')).toHaveLength(3);
+  await user.click(within(nav).getByRole('button', { name: '1개 더 보기' }));
+  expect(within(nav).getAllByRole('link')).toHaveLength(4);
 });

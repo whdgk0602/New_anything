@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CRITERIA, DEMAND_LABEL, type Candidate, type CriterionKey, type CriterionScores, type ProjectView, type WeightKey, type Weights } from '@idea/shared';
 import { chooseFinal, generateBrief, getProject, saveScores, type Ranking } from '../api';
+import { ConfirmBox } from '../components/ConfirmBox';
 import { Empty } from '../components/Empty';
 import { ErrorBox } from '../components/ErrorBox';
 import { SurveyPanel } from '../components/SurveyPanel';
@@ -37,6 +38,8 @@ export function ScoringPage() {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<null | 'rank' | string>(null);
+  /** 기획서가 지워지는 일을 하기 전에 묻는 중. 'rank'이거나 고른 후보 id */
+  const [confirming, setConfirming] = useState<null | 'rank' | string>(null);
 
   const load = () => {
     setLoadError(null);
@@ -71,13 +74,22 @@ export function ScoringPage() {
   const setScore = (cid: string, key: CriterionKey, value: number) => {
     setDraft(d => ({ ...d, [cid]: { ...d[cid], [key]: value } }));
     setRanking(null); // 점수가 바뀌면 이전 순위는 근거가 다르다
+    setConfirming(null);
   };
   const setWeight = (key: WeightKey, value: number) => {
     setWeights(w => (w ? { ...w, [key]: value } : w));
     setRanking(null);
+    setConfirming(null);
   };
 
+  // 서버는 점수나 가중치가 바뀌면 기획서를 비운다. 그대로면 순위만 다시 보는 것이라 묻지 않는다.
+  const scoresChanged =
+    WEIGHT_ITEMS.some(k => weights[k.key] !== view.weights[k.key]) ||
+    rows.some(c => CRITERIA.some(k => draft[c.id]?.[k.key] !== c.scores?.[k.key]));
+  const hasBrief = view.brief !== null;
+
   async function rank() {
+    setConfirming(null);
     setBusy('rank');
     setError(null);
     try {
@@ -92,6 +104,7 @@ export function ScoringPage() {
   }
 
   async function pick(candidateId: string) {
+    setConfirming(null);
     setBusy(candidateId);
     setError(null);
     try {
@@ -166,10 +179,16 @@ export function ScoringPage() {
 
       <div className="actions-center">
         {!complete && <p className="sub">모든 칸에 점수를 매기면 순위를 볼 수 있어요.</p>}
-        <button type="button" className="btn btn-soft on-bg" disabled={!complete || busy !== null} onClick={rank}>
+        <button type="button" className="btn btn-soft on-bg" disabled={!complete || busy !== null || confirming === 'rank'} onClick={() => (hasBrief && scoresChanged ? setConfirming('rank') : rank())}>
           순위 보기
         </button>
       </div>
+
+      {confirming === 'rank' && (
+        <ConfirmBox label="점수 바꾸기 확인" confirmText="순위 다시 매기기" onConfirm={rank} onCancel={() => setConfirming(null)}>
+          점수를 바꾸면 만들어 둔 기획서가 지워지고, 아이디어를 다시 정해야 해요.
+        </ConfirmBox>
+      )}
 
       {ranking && (
         <section className="stack medium ranking-section" aria-labelledby="ranking-title">
@@ -192,11 +211,16 @@ export function ScoringPage() {
                     {c.shortlisted && (
                       <div className="rank-foot">
                         <span className="badge">상위 후보</span>
-                        <button type="button" className="btn btn-primary btn-small" disabled={busy !== null} onClick={() => pick(c.id)}>
+                        <button type="button" className="btn btn-primary btn-small" disabled={busy !== null || confirming === c.id} onClick={() => (hasBrief ? setConfirming(c.id) : pick(c.id))}>
                           {busy === c.id && <Spinner />}
                           이 아이디어로 정하기
                         </button>
                       </div>
+                    )}
+                    {confirming === c.id && (
+                      <ConfirmBox label="기획서 새로 만들기 확인" confirmText="새로 만들기" onConfirm={() => pick(c.id)} onCancel={() => setConfirming(null)}>
+                        이미 만든 기획서가 있어요. 새 초안을 만들면 고친 내용까지 지워져요.
+                      </ConfirmBox>
                     )}
                   </div>
                 </li>

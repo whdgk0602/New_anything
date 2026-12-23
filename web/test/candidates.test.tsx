@@ -130,6 +130,52 @@ describe('후보 고르기', () => {
     expect(screen.getByRole('group', { name: '후보 다시 받기 확인' })).toHaveTextContent('모은 응답 5명도 함께 사라져요.');
   });
 
+  test('저장이 끝나지 않아도 누르는 즉시 고른 표시가 바뀐다', async () => {
+    serverWith(six());
+    vi.mocked(api.setInterested).mockReturnValue(new Promise(() => {}));
+    const { user } = renderAt('/p/x/candidates');
+    const box = await screen.findByRole('checkbox', { name: '후보3' });
+    await user.click(box);
+    expect(box).toBeChecked();
+    expect(screen.getByText('1개 선택 (3~5개)')).toBeInTheDocument();
+  });
+
+  test('저장에 실패하면 고른 표시를 되돌리고 알린다', async () => {
+    serverWith(six());
+    vi.mocked(api.setInterested).mockRejectedValue(new ApiFailure(0, 'NETWORK', '서버에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.'));
+    const { user } = renderAt('/p/x/candidates');
+    await user.click(await screen.findByRole('checkbox', { name: '후보3' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('서버에 연결할 수 없어요.');
+    expect(screen.getByRole('checkbox', { name: '후보3' })).not.toBeChecked();
+  });
+
+  test('빠르게 켰다 끄면 누른 순서대로 하나씩 저장한다', async () => {
+    serverWith(six());
+    let finish = () => {};
+    vi.mocked(api.setInterested).mockImplementationOnce(() => new Promise(r => { finish = () => r(emptyProjectView); }));
+    const { user } = renderAt('/p/x/candidates');
+    const box = await screen.findByRole('checkbox', { name: '후보3' });
+    await user.click(box);
+    await user.click(box);
+    expect(vi.mocked(api.setInterested).mock.calls).toEqual([['c3', true]]);
+    finish();
+    await waitFor(() => expect(vi.mocked(api.setInterested).mock.calls).toEqual([['c3', true], ['c3', false]]));
+    expect(box).not.toBeChecked();
+  });
+
+  test('비슷한 서비스 찾기는 선택 저장이 끝난 뒤에 시작한다', async () => {
+    serverWith([1, 2, 3].map(n => cand(n, { interested: n < 3 })));
+    let finish = () => {};
+    vi.mocked(api.setInterested).mockImplementationOnce(() => new Promise(r => { finish = () => r(emptyProjectView); }));
+    vi.mocked(api.runResearch).mockResolvedValue({ ...emptyProjectView, remaining: 0 });
+    const { user } = renderAt('/p/x/candidates');
+    await user.click(await screen.findByRole('checkbox', { name: '후보3' }));
+    await user.click(screen.getByRole('button', { name: '비슷한 서비스 찾기' }));
+    expect(api.runResearch).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(api.runResearch).toHaveBeenCalled());
+  });
+
   test('후보가 없으면 질문 화면으로 안내한다', async () => {
     serverWith([]);
     renderAt('/p/x/candidates');

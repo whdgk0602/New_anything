@@ -309,9 +309,13 @@ function Validation({ v }: { v: NonNullable<Brief['evidence']['validation']> }) 
         </ul>
       </div>
       {v.comments.length > 0 && (
-        <ul className="validation-comments" aria-label="응답자 의견">
-          {v.comments.map((c, i) => <li key={i}>{c}</li>)}
-        </ul>
+        <>
+          {/* 응답 링크에는 의견란이 하나뿐이라, 다른 후보를 두고 한 말일 수 있다. */}
+          <p className="validation-source">응답자 의견 (함께 물어본 후보 전체에 대한 의견이에요)</p>
+          <ul className="validation-comments" aria-label="응답자 의견">
+            {v.comments.map((c, i) => <li key={i}>{c}</li>)}
+          </ul>
+        </>
       )}
     </>
   );

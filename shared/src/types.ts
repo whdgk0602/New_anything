@@ -90,3 +90,6 @@ export type PublicSurvey = {
 export type ResponseBody = { answers: Record<string, DemandAnswer>; comment?: string };
 
 export type ProjectView = Project & { candidates: Candidate[]; survey: SurveyView | null };
+
+/** 첫 화면 "이어서 하기"에 보여줄 기록 하나 */
+export type ProjectSummary = { id: string; step: ProjectStep; title: string; respondents: number };
