@@ -32,11 +32,23 @@ test('입력한 내용으로 저장하고 후보를 만든 뒤 후보 화면으�
   await user.click(screen.getByRole('button', { name: '후보 받기' }));
   expect(await screen.findByRole('heading', { name: '후보 고르기' })).toBeInTheDocument();
   expect(api.saveProfile).toHaveBeenCalledWith('x', {
+    wish: '',
     answers: { recentHassle: '회비 정산', appRegret: '', repeatInefficiency: '', interests: '' },
     experience: '',
     constraints: { periodWeeks: 6, budgetKrw: 0, skills: ['React', 'Node.js'], skillLevel: 'intermediate' },
   });
   expect(api.generateCandidates).toHaveBeenCalledWith('x');
+});
+
+const WISH = '해보고 싶은 게 있다면 편하게 적어 주세요 (선택)';
+
+test('해보고 싶은 것만 적어도 후보를 받을 수 있다', async () => {
+  vi.mocked(api.saveProfile).mockClear().mockResolvedValue(emptyProjectView);
+  vi.mocked(api.generateCandidates).mockResolvedValue(emptyProjectView);
+  const { user } = renderAt('/p/x/profile');
+  await user.type(await screen.findByLabelText(WISH), '러닝 앱');
+  await user.click(screen.getByRole('button', { name: '후보 받기' }));
+  await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith('x', expect.objectContaining({ wish: '러닝 앱' })));
 });
 
 test('AI 실패 시 문구를 보여주고 입력을 유지한다', async () => {
@@ -58,6 +70,7 @@ test('저장된 답변이 있으면 채워서 보여준다', async () => {
   renderAt('/p/x/profile');
   expect(await screen.findByDisplayValue('예전 답')).toBeInTheDocument();
   expect(screen.getByLabelText('쓸 수 있는 기술')).toHaveValue('Vue');
+  expect(screen.getByLabelText(WISH)).toHaveValue(''); // 이 칸이 없던 때의 기록
 });
 
 test('기록이 없으면(404) 새로 시작하기 링크', async () => {

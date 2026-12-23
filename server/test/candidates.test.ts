@@ -103,3 +103,35 @@ test('관심 표시 값이 boolean이 아니면 400', async () => {
   expect(res.status).toBe(400);
   expect(res.body.code).toBe('INVALID_BODY');
 });
+
+describe('해보고 싶은 것', () => {
+  const noAnswers = { recentHassle: '', appRegret: '', repeatInefficiency: '', interests: '' };
+  const onlyWish = { ...validProfile, wish: ' 러닝 기록으로 뭔가 만들기 ', answers: noAnswers };
+  async function generateWith(profile: object, llm: unknown[]) {
+    const t = await testApp({ llm });
+    const { body: p } = await t.agent.post('/api/projects');
+    await t.agent.put(`/api/projects/${p.id}/profile`).send(profile).expect(200);
+    return { ...t, id: p.id as string, res: await t.agent.post(`/api/projects/${p.id}/candidates/generate`) };
+  }
+
+  test('이 칸만 채워도 후보를 받고, 반영한 후보가 맨 앞에 온다', async () => {
+    const candidates = drafts(5).map((d, i) => ({ ...d, fromWish: i === 3 }));
+    const { res, llm, agent } = await generateWith(onlyWish, [{ candidates }]);
+    expect(res.status).toBe(200);
+    expect(res.body.candidates.map((c: { title: string }) => c.title)).toEqual(['후보4', '후보1', '후보2', '후보3', '후보5']);
+    expect(llm.calls[0].user).toContain('"wish":"러닝 기록으로 뭔가 만들기"');
+    expect((await agent.get('/api/projects')).body[0].title).toBe('러닝 기록으로 뭔가 만들기');
+  });
+
+  test('적은 내용을 반영한 후보가 하나도 없으면 올바른 답으로 보지 않는다', async () => {
+    const { res } = await generateWith(onlyWish, [{ candidates: drafts(5) }]);
+    expect(res.status).toBe(503);
+  });
+
+  test('1000자를 넘으면 400', async () => {
+    const { agent } = await testApp(); const { body: p } = await agent.post('/api/projects');
+    const res = await agent.put(`/api/projects/${p.id}/profile`).send({ ...onlyWish, wish: '가'.repeat(1001) });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('답변은 1000자 이내로 적어 주세요.');
+  });
+});

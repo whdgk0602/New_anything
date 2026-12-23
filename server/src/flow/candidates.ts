@@ -6,9 +6,8 @@ const MAX_TEXT = 1000;
 const text = z.string().trim().max(MAX_TEXT, `답변은 ${MAX_TEXT}자 이내로 적어 주세요.`);
 
 export const profileSchema = z.object({
-  answers: z
-    .object({ recentHassle: text, appRegret: text, repeatInefficiency: text, interests: text })
-    .refine(a => Object.values(a).some(v => v.length > 0), { message: '질문 중 하나 이상에 답해 주세요.' }),
+  wish: text.default(''),
+  answers: z.object({ recentHassle: text, appRegret: text, repeatInefficiency: text, interests: text }),
   experience: text,
   constraints: z.object({
     periodWeeks: z.number().int().min(1, '기간은 1~52주로 적어 주세요.').max(52, '기간은 1~52주로 적어 주세요.'),
@@ -16,30 +15,35 @@ export const profileSchema = z.object({
     skills: z.array(z.string().trim().min(1).max(50)).max(20),
     skillLevel: z.enum(['beginner', 'intermediate', 'advanced']),
   }),
+}).refine(p => [p.wish, ...Object.values(p.answers)].some(v => v.length > 0), {
+  message: '질문 중 하나 이상에 답해 주세요.',
 }) satisfies z.ZodType<Profile>;
 
-export const candidateDraftsSchema = z.object({
-  candidates: z
-    .array(z.object({ title: z.string().min(1), problem: z.string().min(1), target: z.string().min(1) }))
-    .min(5)
-    .max(10),
-});
+const draftSchema = z.object({ title: z.string().min(1), problem: z.string().min(1), target: z.string().min(1) });
+export type CandidateDraft = z.infer<typeof draftSchema>;
 
-export type CandidateDraft = z.infer<typeof candidateDraftsSchema>['candidates'][number];
+const draftsSchema = z.object({
+  candidates: z.array(draftSchema.extend({ fromWish: z.boolean().default(false) })).min(5).max(10),
+});
+/** 해보고 싶은 것을 적었으면 그것을 반영한 후보가 1개 이상 있어야 올바른 답이다. 없으면 형식 오류로 보고 다시 묻는다. */
+const draftsWithWishSchema = draftsSchema.refine(d => d.candidates.some(c => c.fromWish));
 
 const SYSTEM_PROMPT = `너는 대학생의 프로젝트 주제 선정을 돕는 기획자다. 반드시 한국어로 답한다.
 규칙:
 - 사용자의 답변에 나온 실제 불편과 경험에서 출발해 프로젝트 후보를 5~10개 만든다. 답변과 상관없는 유행 아이디어를 만들지 않는다.
+- wish는 사용자가 직접 적은 해보고 싶은 것이다. 비어 있지 않으면 이것을 구체적으로 만든 후보를 1~3개 넣고, 그 후보만 fromWish를 true로 한다. 막연하면 다른 답변이나 대학생의 실제 불편과 이어 구체적으로 만든다. 조건에 비해 너무 크면 빼지 말고 핵심만 남겨 줄인다.
 - 사용자가 입력한 기간(periodWeeks), 예산(budgetKrw), 기술(skills, skillLevel)로 만들 수 없는 후보는 제외한다.
 - 대학생 1명 또는 작은 팀이 기간 안에 동작하는 결과물을 낼 수 있는 규모로 만든다.
-- 각 후보는 title(서비스 이름 또는 한 줄 요약), problem(해결하려는 불편), target(주 사용자)을 가진다.
-- 출력은 {"candidates":[{"title":"","problem":"","target":""}]} 형식의 JSON만 쓴다.`;
+- 각 후보는 title(서비스 이름 또는 한 줄 요약), problem(해결하려는 불편), target(주 사용자), fromWish(wish를 반영했는지)를 가진다.
+- 출력은 {"candidates":[{"title":"","problem":"","target":"","fromWish":false}]} 형식의 JSON만 쓴다.`;
 
 export async function generateCandidates(profile: Profile, llm: LlmClient): Promise<CandidateDraft[]> {
   const { candidates } = await llm.completeJson({
     system: SYSTEM_PROMPT,
     user: `사용자 정보:\n${JSON.stringify(profile)}`,
-    schema: candidateDraftsSchema,
+    schema: profile.wish ? draftsWithWishSchema : draftsSchema,
   });
-  return candidates;
+  // 직접 적은 것을 바로 찾을 수 있게 맨 앞에 둔다(나머지 순서는 그대로).
+  return [...candidates.filter(c => c.fromWish), ...candidates.filter(c => !c.fromWish)]
+    .map(({ title, problem, target }) => ({ title, problem, target }));
 }

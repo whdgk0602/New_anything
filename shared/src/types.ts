@@ -13,6 +13,8 @@ export type Constraints = {
 };
 
 export type Profile = {
+  /** 해보고 싶은 것(자유 입력). 이 칸이 생기기 전에 저장한 기록에는 없다. */
+  wish?: string;
   answers: Record<QuestionKey, string>;
   experience: string;
   constraints: Constraints;

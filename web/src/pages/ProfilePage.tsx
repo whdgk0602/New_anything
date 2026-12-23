@@ -7,6 +7,7 @@ import { ErrorBox } from '../components/ErrorBox';
 import { Spinner, Working } from '../components/Working';
 
 type Form = {
+  wish: string;
   answers: Record<QuestionKey, string>;
   experience: string;
   periodWeeks: string;
@@ -16,6 +17,7 @@ type Form = {
 };
 
 const EMPTY: Form = {
+  wish: '',
   answers: { recentHassle: '', appRegret: '', repeatInefficiency: '', interests: '' },
   experience: '',
   periodWeeks: '8',
@@ -26,6 +28,7 @@ const EMPTY: Form = {
 
 function fromProfile(p: Profile): Form {
   return {
+    wish: p.wish ?? '',
     answers: p.answers,
     experience: p.experience,
     periodWeeks: String(p.constraints.periodWeeks),
@@ -37,6 +40,7 @@ function fromProfile(p: Profile): Form {
 
 function toProfile(f: Form): Profile {
   return {
+    wish: f.wish,
     answers: f.answers,
     experience: f.experience,
     constraints: {
@@ -98,6 +102,21 @@ export function ProfilePage() {
         <h1>나에 대해 적어 주세요</h1>
         <p className="sub">하나만 답해도 괜찮아요. 많이 적을수록 후보가 나에게 맞춰져요.</p>
       </div>
+
+      <section className="tile form-tile" aria-labelledby="sec-wish">
+        <h2 id="sec-wish" className="section-label">해보고 싶은 것</h2>
+        <label className="field">
+          <span>해보고 싶은 게 있다면 편하게 적어 주세요 (선택)</span>
+          <textarea
+            className="input"
+            rows={3}
+            placeholder="예: 러닝 기록으로 뭔가 만들어 보고 싶어요. 아직 막연해도 괜찮아요."
+            value={form.wish}
+            disabled={busy}
+            onChange={e => setForm({ ...form, wish: e.target.value })}
+          />
+        </label>
+      </section>
 
       <section className="tile form-tile" aria-labelledby="sec-hassle">
         <h2 id="sec-hassle" className="section-label">최근의 불편과 관심</h2>

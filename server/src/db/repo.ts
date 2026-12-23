@@ -96,7 +96,7 @@ export async function listProjects(q: Queryable, sessionId: string): Promise<Pro
   return rows.map(r => ({
     id: r.id,
     step: r.step,
-    title: r.final_title ?? Object.values(r.profile_json.answers).find(a => a.trim() !== '')?.slice(0, 60) ?? '',
+    title: r.final_title ?? [r.profile_json.wish ?? '', ...Object.values(r.profile_json.answers)].find(a => a.trim() !== '')?.slice(0, 60) ?? '',
     respondents: r.respondents,
   }));
 }
