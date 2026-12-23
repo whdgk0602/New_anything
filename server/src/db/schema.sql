@@ -56,4 +56,17 @@ CREATE TABLE IF NOT EXISTS responses (
 CREATE INDEX IF NOT EXISTS idx_responses_survey ON responses(survey_id, seq);
 
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS decision_json JSONB;
+
+-- 단계별 기록(events.ts). 어느 단계에서 멈췄는지 보려고 남기며, 적은 내용은 넣지 않는다.
+CREATE TABLE IF NOT EXISTS events (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  status INTEGER NOT NULL,
+  code TEXT,
+  ms INTEGER NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_events_project ON events(project_id);
+
 CREATE INDEX IF NOT EXISTS idx_projects_session ON projects(session_id, updated_at);

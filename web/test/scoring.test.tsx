@@ -206,7 +206,8 @@ describe('점수 매기기', () => {
     });
 
     test('수요 가중치를 보내고, 수요 칸이 비어 있어도 순위 보기는 켜진다', async () => {
-      vi.mocked(api.saveScores).mockResolvedValue(rankedResponse());
+      vi.mocked(api.saveScores).mockResolvedValue({ ...rankedResponse(), survey: withSurvey().survey });
+      vi.mocked(api.getProject).mockResolvedValue(withSurvey());
       const { user } = renderAt('/p/x/scoring');
       fireEvent.change(await screen.findByRole('slider', { name: '수요 가중치' }), { target: { value: '5' } });
       await fillAll(user);
@@ -217,7 +218,8 @@ describe('점수 매기기', () => {
     });
 
     test('수요 가중치를 바꾸면 이전 순위를 지운다', async () => {
-      vi.mocked(api.saveScores).mockResolvedValue(rankedResponse());
+      vi.mocked(api.saveScores).mockResolvedValue({ ...rankedResponse(), survey: withSurvey().survey });
+      vi.mocked(api.getProject).mockResolvedValue(withSurvey());
       const { user } = renderAt('/p/x/scoring');
       await screen.findByRole('button', { name: '순위 보기' });
       await fillAll(user);
@@ -225,6 +227,22 @@ describe('점수 매기기', () => {
       expect(await screen.findByRole('list', { name: '순위' })).toBeInTheDocument();
       fireEvent.change(screen.getByRole('slider', { name: '수요 가중치' }), { target: { value: '1' } });
       expect(screen.queryByRole('list', { name: '순위' })).not.toBeInTheDocument();
+    });
+
+    test('수요 가중치는 응답이 3명 이상 모인 뒤에만 보인다', async () => {
+      const few = withSurvey();
+      few.survey!.results.a = { ...few.survey!.results.a, responses: 2, score: null };
+      vi.mocked(api.getProject).mockResolvedValue(few);
+      renderAt('/p/x/scoring');
+      expect(await screen.findByText('응답이 3명 이상 모이면 수요 가중치도 정할 수 있어요.')).toBeInTheDocument();
+      expect(screen.queryByRole('slider', { name: '수요 가중치' })).not.toBeInTheDocument();
+      expect(screen.getAllByText('수요')).toHaveLength(3);
+    });
+
+    test('응답 링크가 없으면 수요를 아예 꺼내지 않는다', async () => {
+      renderAt('/p/x/scoring');
+      expect(await screen.findAllByRole('slider')).toHaveLength(3);
+      expect(screen.queryByText(/수요/)).not.toBeInTheDocument();
     });
 
     test('점수 화면에서도 응답 링크 패널을 보여준다', async () => {

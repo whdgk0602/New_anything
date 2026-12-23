@@ -21,7 +21,6 @@ export function makeDecision(project: ProjectView, finalId: string, reason: stri
   const ranking = rankCandidates(scored, project.weights);
   const rank = ranking.findIndex(r => r.id === finalId) + 1;
   const { total } = ranking[rank - 1];
-  const allZero = ORDER.every(k => project.weights[k] === 0); // 모두 0이면 순위 계산도 모든 기준을 똑같이 본다
 
   return {
     reason,
@@ -30,10 +29,13 @@ export function makeDecision(project: ProjectView, finalId: string, reason: stri
     total,
     others: ranking.filter(r => r.id !== finalId).map(r => {
       const c = scored.find(s => s.id === r.id)!;
-      const values = ORDER.flatMap(key => {
+      const scores = ORDER.flatMap(key => {
         const score = key === 'demand' ? c.demand : c.scores[key];
-        return score !== null && (allZero || project.weights[key] > 0) ? [{ key, score }] : [];
+        return score === null ? [] : [{ key, score }];
       });
+      // 점수가 있는 기준의 가중치가 모두 0이면 순위 계산(rankCandidates)도 모든 기준을 똑같이 본다
+      const weighted = scores.filter(v => project.weights[v.key] > 0);
+      const values = weighted.length > 0 ? weighted : scores;
       values.sort((a, b) => a.score - b.score || project.weights[b.key] - project.weights[a.key]);
       return { title: c.title, total: r.total, weakest: r.total < total ? (values[0] ?? null) : null };
     }),

@@ -72,6 +72,9 @@ export function ScoringPage() {
   }
 
   const complete = rows.every(c => CRITERIA.every(k => draft[c.id]?.[k.key] >= 1));
+  // 응답이 3명 이상인 후보가 없으면 수요 가중치를 바꿔도 순위가 그대로다. 그때는 보이지 않는다.
+  const hasDemand = rows.some(c => (view.survey?.results[c.id]?.score ?? null) !== null);
+  const weightItems = WEIGHT_ITEMS.filter(k => k.key !== 'demand' || hasDemand);
   const byId = new Map(view.candidates.map(c => [c.id, c]));
 
   const setScore = (cid: string, key: CriterionKey, value: number) => {
@@ -124,13 +127,13 @@ export function ScoringPage() {
     <section className="stack">
       <div className="page-head">
         <h1>점수 매기기</h1>
-        <p className="sub">나에게 중요한 기준일수록 가중치를 높이고, 후보마다 1~5점을 매겨 주세요. 수요는 응답으로 자동 계산돼요.</p>
+        <p className="sub">나에게 중요한 기준일수록 가중치를 높이고, 후보마다 1~5점을 매겨 주세요.{view.survey && ' 수요는 응답으로 자동 계산돼요.'}</p>
       </div>
 
       <fieldset className="tile">
         <legend className="h2">기준별 가중치</legend>
         <div className="weight-grid">
-          {WEIGHT_ITEMS.map(k => (
+          {weightItems.map(k => (
             <label key={k.key} className="weight">
               <span className="weight-head">
                 <span>{k.label}</span>
@@ -151,6 +154,7 @@ export function ScoringPage() {
             </label>
           ))}
         </div>
+        {view.survey && !hasDemand && <p className="sub">응답이 3명 이상 모이면 수요 가중치도 정할 수 있어요.</p>}
       </fieldset>
 
       <div className="score-cards">
@@ -172,10 +176,12 @@ export function ScoringPage() {
                 />
               </div>
             ))}
-            <p className="demand">
-              <span className="section-label">{DEMAND_LABEL}</span>
-              <strong className="num">{demandText(view, c.id)}</strong>
-            </p>
+            {view.survey && (
+              <p className="demand">
+                <span className="section-label">{DEMAND_LABEL}</span>
+                <strong className="num">{demandText(view, c.id)}</strong>
+              </p>
+            )}
           </section>
         ))}
       </div>

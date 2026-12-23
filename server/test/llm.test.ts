@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { createOpenRouterClient } from '../src/llm/client';
-import { LlmUnavailableError } from '../src/errors';
+import { LlmDailyLimitError, LlmUnavailableError } from '../src/errors';
 
 type Fake = { status: number; body: unknown } | Error | 'hang' | 'hang-body';
 type Call = { url: string; body: string; headers: Record<string, string> };
@@ -109,6 +109,16 @@ test('모든 모델이 실패하면 LlmUnavailableError', async () => {
   const f = mockFetch({ status: 429, body: {} }, { status: 503, body: {} });
   const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f });
   await expect(c.completeJson(ask)).rejects.toBeInstanceOf(LlmUnavailableError);
+});
+
+test('하루 한도를 다 썼으면 LlmDailyLimitError, 잠깐 붐비는 429와 구분한다', async () => {
+  // 2026-12-23에 실제로 받은 응답의 문구
+  const daily = { status: 429, body: { error: { message: 'Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day', code: 429 } } };
+  const busy = { status: 429, body: { error: { message: 'Provider returned error', code: 429 } } };
+  const run = (...r: Parameters<typeof mockFetch>) => createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: mockFetch(...r) }).completeJson(ask);
+  await expect(run(daily, daily)).rejects.toBeInstanceOf(LlmDailyLimitError);
+  await expect(run(busy, busy)).rejects.not.toBeInstanceOf(LlmDailyLimitError);
+  await expect(run(daily, ok('{"n":1}'))).resolves.toEqual({ n: 1 });
 });
 
 test('답이 늦으면 다음 모델에도 묻고 먼저 온 답을 쓴다. 늦은 모델은 그만둔다', async () => {

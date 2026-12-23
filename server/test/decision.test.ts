@@ -33,6 +33,7 @@ test('가중치가 0인 기준은 빼고, 같으면 가중치가 큰 기준을, 
   expect(weakest(s(1, 2, 3), { feasibility: 0 })).toBe('differentiation');
   expect(weakest(s(2, 2, 4), { differentiation: 5 })).toBe('differentiation');
   expect(weakest(s(4, 2, 2), {})).toBe('differentiation');
+  expect(weakest(s(2, 3, 4), { feasibility: 0, differentiation: 0, interest: 0 })).toBe('feasibility'); // 응답이 없어 수요 가중치만 남은 경우
   expect(weakest(s(2, 3, 4), { feasibility: 0, differentiation: 0, interest: 0, demand: 0 })).toBe('feasibility');
 });
 

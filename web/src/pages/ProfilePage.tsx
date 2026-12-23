@@ -123,12 +123,12 @@ export function ProfilePage() {
         {QUESTIONS.map(q => (
           <label key={q.key} className="field">
             <span>{q.label}</span>
-            <textarea className="input" rows={2} value={form.answers[q.key]} disabled={busy} onChange={e => setAnswer(q.key, e.target.value)} />
+            <textarea className="input" rows={2} placeholder={q.example} value={form.answers[q.key]} disabled={busy} onChange={e => setAnswer(q.key, e.target.value)} />
           </label>
         ))}
         <label className="field">
           <span>해본 프로젝트나 경험</span>
-          <textarea className="input" rows={2} value={form.experience} disabled={busy} onChange={e => setForm({ ...form, experience: e.target.value })} />
+          <textarea className="input" rows={2} placeholder="예: 수업에서 게시판을 만들어 봤어요. 카페 알바를 1년 했어요." value={form.experience} disabled={busy} onChange={e => setForm({ ...form, experience: e.target.value })} />
         </label>
       </section>
 

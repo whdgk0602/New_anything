@@ -12,6 +12,7 @@ import { applyBodySchema, generateVariants, refineCandidate, variantsBodySchema 
 import { pickShortlist, rankCandidates, scoresBodySchema } from '../flow/scoring';
 import { briefDraftSchema, generateBrief } from '../flow/brief';
 import { makeDecision, reasonSchema } from '../flow/decision';
+import { track } from '../events';
 import { ensureSession } from '../session';
 
 export type Deps = { db: DB; llm: LlmClient; search: SearchProvider };
@@ -51,6 +52,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
   const view = async (req: Request, id: string): Promise<ProjectView> => {
     const project = req.sessionId ? await getProject(db, id, req.sessionId) : null;
     if (!project) throw notFound();
+    req.res!.locals.projectId = id; // 단계별 기록(track)이 쓴다
     return withValidation(project);
   };
   const loadProject = (req: Request): Promise<ProjectView> => view(req, String(req.params.id));
@@ -69,14 +71,14 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     res.json(await loadProject(req));
   });
 
-  router.put('/projects/:id/profile', async (req, res) => {
+  router.put('/projects/:id/profile', track(db, 'profile'), async (req, res) => {
     const project = await loadProject(req);
     const profile = parseBody(profileSchema, req.body, 'INVALID_PROFILE');
     await updateProject(db, project.id, { profile, step: 'candidates' });
     res.json(await view(req, project.id));
   });
 
-  router.post('/projects/:id/candidates/generate', aiLimit, async (req, res) => {
+  router.post('/projects/:id/candidates/generate', track(db, 'candidates'), aiLimit, async (req, res) => {
     const project = await loadProject(req);
     if (!project.profile) throw new ApiError(400, 'PROFILE_REQUIRED', '먼저 질문에 답해 주세요.');
     const drafts = await generateCandidates(project.profile, llm); // 실패하면 여기서 끝나서 아무것도 바뀌지 않는다
@@ -97,7 +99,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     res.json(await view(req, owner.projectId));
   });
 
-  router.post('/projects/:id/research', aiLimit, async (req, res) => {
+  router.post('/projects/:id/research', track(db, 'research'), aiLimit, async (req, res) => {
     const project = await loadProject(req);
     const interested = project.candidates.filter(c => c.interested);
     if (interested.length < 3 || interested.length > 5) {
@@ -145,7 +147,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     return partner;
   }
 
-  router.post('/candidates/:candidateId/variants', aiLimit, async (req, res) => {
+  router.post('/candidates/:candidateId/variants', track(db, 'variants'), aiLimit, async (req, res) => {
     const { project, candidate } = await loadRefinable(req);
     const { kind, withId, note } = parseBody(variantsBodySchema, req.body, 'INVALID_BODY');
     const partner = kind === 'merge' ? findPartner(project, candidate, withId) : null;
@@ -166,7 +168,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     });
   }
 
-  router.post('/candidates/:candidateId/refine', async (req, res) => {
+  router.post('/candidates/:candidateId/refine', track(db, 'refine'), async (req, res) => {
     const { project, candidate } = await loadRefinable(req);
     const { index } = parseBody(applyBodySchema, req.body, 'INVALID_BODY');
     const { variants } = candidate;
@@ -185,7 +187,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
   });
 
   // 수요 검증 링크: 조사가 끝난 관심 후보 전부로 만든다. 프로젝트마다 하나라 다시 불러도 같은 링크다.
-  router.post('/projects/:id/survey', async (req, res) => {
+  router.post('/projects/:id/survey', track(db, 'survey'), async (req, res) => {
     const project = await loadProject(req);
     if (!project.survey) {
       const interested = project.candidates.filter(c => c.interested);
@@ -204,7 +206,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     res.json(await view(req, project.id));
   });
 
-  router.put('/projects/:id/scores', async (req, res) => {
+  router.put('/projects/:id/scores', track(db, 'scores'), async (req, res) => {
     const project = await loadProject(req);
     const interested = project.candidates.filter(c => c.interested);
     if (interested.length === 0 || interested.some(c => c.research === null)) {
@@ -245,7 +247,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     res.json({ ...(await view(req, project.id)), ranking });
   });
 
-  router.post('/projects/:id/final', async (req, res) => {
+  router.post('/projects/:id/final', track(db, 'final'), async (req, res) => {
     const project = await loadProject(req);
     const { candidateId, reason } = parseBody(finalSchema, req.body, 'INVALID_BODY');
     const candidate = project.candidates.find(c => c.id === candidateId);
@@ -256,7 +258,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     res.json(await view(req, project.id));
   });
 
-  router.post('/projects/:id/brief/generate', aiLimit, async (req, res) => {
+  router.post('/projects/:id/brief/generate', track(db, 'brief'), aiLimit, async (req, res) => {
     const project = await loadProject(req);
     if (!project.finalCandidateId) throw new ApiError(400, 'FINAL_REQUIRED', '먼저 아이디어 1개를 골라 주세요.');
     const brief = await generateBrief(project, llm);

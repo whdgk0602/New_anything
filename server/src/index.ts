@@ -29,6 +29,7 @@ const app = createApp({
   }),
   search: createTavilySearch({ apiKey: required('TAVILY_API_KEY') }),
 }, {
+  publicUrl: process.env.RENDER_EXTERNAL_URL, // Render가 넣어 준다
   secureCookies: process.env.NODE_ENV === 'production',
   // 빌드한 화면이 있으면(배포) 함께 제공한다. 로컬 개발에서는 Vite가 화면을 따로 띄운다.
   staticDir: existsSync(webDist) ? webDist : undefined,

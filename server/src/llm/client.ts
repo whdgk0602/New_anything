@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { LlmUnavailableError } from '../errors';
+import { LlmDailyLimitError, LlmUnavailableError } from '../errors';
 import { fetchTextWithTimeout, type TextResponse } from '../http';
 
 export interface LlmClient {
@@ -13,6 +13,7 @@ const DEFAULT_HEDGE_MS = 20_000;
 /** 모델을 몇 개 쓰든 이 시간이 지나면 포기한다. 화면이 끝없이 기다리지 않게 한다. */
 const DEFAULT_TOTAL_MS = 75_000;
 const FORMAT_ERROR = '응답 형식 오류';
+const DAILY_LIMIT = '하루 한도 초과';
 
 /** 응답 텍스트에서 JSON만 꺼낸다. ```json ... ``` 코드 펜스가 있으면 벗긴다. */
 function extractJson(content: string): unknown {
@@ -56,6 +57,8 @@ export function createOpenRouterClient(o: {
     } catch {
       return { ok: false, retrySameModel: false, reason: '시간 초과 또는 네트워크 오류' }; // 본문까지 포함
     }
+    // 429는 두 가지다. 모델이 잠깐 붐비는 것과, 계정의 무료 횟수를 다 쓴 것(본문에 free-models-per-day).
+    if (res.status === 429 && res.text.includes('free-models-per-day')) return { ok: false, retrySameModel: false, reason: DAILY_LIMIT };
     if (!res.ok) return { ok: false, retrySameModel: false, reason: `HTTP ${res.status}` }; // 429, 5xx, 그 외 4xx
 
     try {
@@ -85,6 +88,7 @@ export function createOpenRouterClient(o: {
         const controller = new AbortController();
         let next = 0;
         let running = 0;
+        let dailyLimit = false;
         let hedge: ReturnType<typeof setTimeout> | undefined;
         const finish = (settle: () => void) => {
           clearTimeout(hedge);
@@ -97,7 +101,7 @@ export function createOpenRouterClient(o: {
         const startNext = () => {
           clearTimeout(hedge);
           if (next >= o.models.length) {
-            if (running === 0) finish(() => reject(new LlmUnavailableError('all models failed')));
+            if (running === 0) finish(() => reject(dailyLimit ? new LlmDailyLimitError('daily limit') : new LlmUnavailableError('all models failed')));
             return;
           }
           running += 1;
@@ -105,7 +109,10 @@ export function createOpenRouterClient(o: {
             running -= 1;
             if (controller.signal.aborted) return;
             if (result.ok) finish(() => resolve(result.value));
-            else startNext();
+            else {
+              if (result.reason === DAILY_LIMIT) dailyLimit = true;
+              startNext();
+            }
           });
           hedge = setTimeout(startNext, hedgeMs);
         };

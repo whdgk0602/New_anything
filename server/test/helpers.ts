@@ -1,7 +1,7 @@
 import request from 'supertest';
 import type { z } from 'zod';
 import { openPglite, type DB } from '../src/db/db';
-import { createApp } from '../src/app';
+import { createApp, type Limits } from '../src/app';
 import { LlmUnavailableError } from '../src/errors';
 import type { LlmClient } from '../src/llm/client';
 import type { SearchProvider, SearchResult } from '../src/search/client';
@@ -39,7 +39,7 @@ export function fakeSearch(map: Record<string, SearchResult[]>, delayMs = 0): Se
 // PGlite는 여는 데 몇 초가 걸린다. 테스트 파일마다 하나만 열어 두고, 테스트마다 표를 비워서 쓴다.
 // sessions를 CASCADE로 비우면 외래 키로 이어진 모든 표(projects, candidates, …)가 함께 비워진다.
 let shared: Promise<DB> | undefined;
-beforeAll(async () => { await (shared ??= openPglite()); }, 30_000);
+beforeAll(async () => { await (shared ??= openPglite()); });
 afterAll(async () => { if (shared) await (await shared).close(); shared = undefined; });
 
 export async function freshDb(): Promise<DB> {
@@ -48,12 +48,12 @@ export async function freshDb(): Promise<DB> {
   return db;
 }
 
-export async function testApp(opts: { llm?: unknown[]; search?: Record<string, SearchResult[]>; searchDelayMs?: number; limits?: { ai: number; responses: number } } = {}) {
+export async function testApp(opts: { llm?: unknown[]; search?: Record<string, SearchResult[]>; searchDelayMs?: number; limits?: Partial<Limits> } = {}) {
   const db = await freshDb();
   const llm = fakeLlm(opts.llm ?? []);
   const search = fakeSearch(opts.search ?? {}, opts.searchDelayMs);
   // 기본 한도는 테스트가 걸리지 않을 만큼 크게 둔다. 한도를 검사하는 테스트만 limits를 넘긴다.
-  const app = createApp({ db, llm, search }, { limits: opts.limits ?? { ai: 1000, responses: 1000 } });
+  const app = createApp({ db, llm, search }, { limits: { aiPerSession: 1000, aiPerIp: 1000, responses: 1000, ...opts.limits } });
   return { app, db, llm, search, agent: request.agent(app) };
 }
 
