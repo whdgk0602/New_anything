@@ -11,10 +11,19 @@ export async function fetchTextWithTimeout(
   url: string,
   init: RequestInit,
   timeoutMs: number,
+  /** 밖에서 그만두게 할 때 쓴다(다른 모델이 먼저 답한 경우 등). */
+  signal?: AbortSignal,
 ): Promise<TextResponse> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort = () => {};
   const timeout = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      controller.abort();
+      reject(new Error('aborted'));
+    };
+    if (signal?.aborted) onAbort();
+    signal?.addEventListener('abort', onAbort);
     timer = setTimeout(() => {
       controller.abort();
       reject(new Error(`timed out after ${timeoutMs}ms`));
@@ -30,5 +39,6 @@ export async function fetchTextWithTimeout(
     ]);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
 }

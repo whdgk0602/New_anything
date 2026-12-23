@@ -41,6 +41,7 @@ test('정상 응답을 schema로 파싱하고 OpenRouter 형식으로 요청한�
   expect(body.model).toBe('a');
   expect(body.messages).toEqual([{ role: 'system', content: 's' }, { role: 'user', content: 'u' }]);
   expect(body.response_format).toEqual({ type: 'json_object' });
+  expect(body.reasoning).toEqual({ enabled: false });
 });
 
 test('코드 펜스를 벗긴다', async () => {
@@ -108,6 +109,31 @@ test('모든 모델이 실패하면 LlmUnavailableError', async () => {
   const f = mockFetch({ status: 429, body: {} }, { status: 503, body: {} });
   const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f });
   await expect(c.completeJson(ask)).rejects.toBeInstanceOf(LlmUnavailableError);
+});
+
+test('답이 늦으면 다음 모델에도 묻고 먼저 온 답을 쓴다. 늦은 모델은 그만둔다', async () => {
+  const f = mockFetch('hang', ok('{"n":9}'));
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const spy = ((url: string, init: RequestInit) => { signals.push(init.signal); return f(url, init); }) as typeof fetch;
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: spy, timeoutMs: 5000, hedgeMs: 20 });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 9 });
+  expect(models(f)).toEqual(['a', 'b']);
+  expect(signals[0]?.aborted).toBe(true);
+});
+
+test('제때 답하면 다음 모델을 부르지 않는다', async () => {
+  const f = mockFetch(ok('{"n":1}'), ok('{"n":2}'));
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f, hedgeMs: 20 });
+  await expect(c.completeJson(ask)).resolves.toEqual({ n: 1 });
+  await new Promise(r => setTimeout(r, 50));
+  expect(models(f)).toEqual(['a']);
+});
+
+test('정한 시간이 지나면 남은 모델이 있어도 포기한다', async () => {
+  const f = mockFetch('hang', 'hang');
+  const c = createOpenRouterClient({ apiKey: 'k', models: ['a', 'b'], fetchFn: f, timeoutMs: 5000, hedgeMs: 5000, totalMs: 30 });
+  await expect(c.completeJson(ask)).rejects.toBeInstanceOf(LlmUnavailableError);
+  expect(models(f)).toEqual(['a']);
 });
 
 test('모델 목록이 비어 있으면 생성할 때 오류', () => {

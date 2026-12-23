@@ -15,7 +15,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: OPENROUTER_MODELS
-        value: z-ai/glm-5.3:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free
+        value: nvidia/nemotron-3.5-super-vl:free,particle-ai/particle-1:free,google/gemma-4-31b-it:free
       - key: DATABASE_URL
         sync: false
       - key: OPENROUTER_API_KEY

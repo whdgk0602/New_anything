@@ -19,7 +19,6 @@ export function CandidatesPage() {
   const [busy, setBusy] = useState<Busy>(null);
   const [confirming, setConfirming] = useState(false);
   const [saver] = useState(createInterestSaver);
-  const [progress, setProgress] = useState({ done: 0, total: 0 });
 
   const load = () => {
     setLoadError(null);
@@ -48,18 +47,11 @@ export function CandidatesPage() {
   }
 
   async function research() {
-    const total = view!.candidates.filter(c => c.interested && c.research === null).length;
-    setProgress({ done: 0, total });
     setBusy('research');
     setError(null);
     if (!(await saver.flush())) return setBusy(null); // 저장 못 한 선택이 있으면 되돌린 화면을 먼저 보게 한다
     try {
-      // 서버는 요청 한 번에 후보 하나만 조사한다. 남은 후보가 없을 때까지 부르며 진행 상황을 보여준다.
-      for (let remaining = total; remaining > 0; ) {
-        ({ remaining } = await runResearch(id));
-        setProgress({ done: total - remaining, total });
-      }
-      if (total === 0) await runResearch(id); // 이미 다 조사했으면 단계만 넘긴다
+      await runResearch(id);
       navigate(`/p/${id}/research`);
     } catch (err) {
       setError(err);
@@ -149,7 +141,7 @@ export function CandidatesPage() {
             </p>
             <button type="button" className="btn btn-primary btn-wrap" disabled={!canResearch || busy !== null} onClick={research}>
               {busy === 'research' && <Spinner />}
-              {busy === 'research' ? `실제 웹에서 비슷한 서비스를 찾고 있어요… (${progress.done}/${progress.total})` : '비슷한 서비스 찾기'}
+              {busy === 'research' ? '실제 웹에서 비슷한 서비스를 찾고 있어요…' : '비슷한 서비스 찾기'}
             </button>
           </div>
         </>

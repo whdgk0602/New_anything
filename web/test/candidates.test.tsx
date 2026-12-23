@@ -53,37 +53,20 @@ describe('후보 고르기', () => {
 
   test('찾기를 누르면 조사하고 조사 결과 화면으로 간다', async () => {
     serverWith([1, 2, 3, 4, 5].map(n => cand(n, { interested: n <= 3 })));
-    vi.mocked(api.runResearch).mockResolvedValue({ ...emptyProjectView, candidates: [], remaining: 0 });
+    vi.mocked(api.runResearch).mockResolvedValue({ ...emptyProjectView, candidates: [] });
     const { user } = renderAt('/p/x/candidates');
     await user.click(await screen.findByRole('button', { name: '비슷한 서비스 찾기' }));
     expect(api.runResearch).toHaveBeenCalledWith('x');
     expect(await screen.findByRole('heading', { name: '비슷한 서비스' })).toBeInTheDocument();
   });
 
-  test('남은 후보가 없을 때까지 하나씩 조사하며 진행 상황을 보여준다', async () => {
+  test('조사하는 동안 기다려 달라고 알리고, 요청은 한 번만 보낸다', async () => {
     serverWith([1, 2, 3, 4, 5].map(n => cand(n, { interested: n <= 3 })));
-    const resolvers: ((v: Awaited<ReturnType<typeof api.runResearch>>) => void)[] = [];
-    vi.mocked(api.runResearch).mockImplementation(() => new Promise(r => resolvers.push(r)));
+    vi.mocked(api.runResearch).mockReset().mockImplementation(() => new Promise(() => {}));
     const { user } = renderAt('/p/x/candidates');
     await user.click(await screen.findByRole('button', { name: '비슷한 서비스 찾기' }));
-    expect(await screen.findByText('실제 웹에서 비슷한 서비스를 찾고 있어요… (0/3)')).toBeInTheDocument();
-    resolvers[0]({ ...emptyProjectView, candidates: [], remaining: 2 });
-    expect(await screen.findByText('실제 웹에서 비슷한 서비스를 찾고 있어요… (1/3)')).toBeInTheDocument();
-    await waitFor(() => expect(resolvers).toHaveLength(2));
-    resolvers[1]({ ...emptyProjectView, candidates: [], remaining: 1 });
-    await waitFor(() => expect(resolvers).toHaveLength(3));
-    resolvers[2]({ ...emptyProjectView, candidates: [], remaining: 0 });
-    expect(await screen.findByRole('heading', { name: '비슷한 서비스' })).toBeInTheDocument();
-    expect(api.runResearch).toHaveBeenCalledTimes(3);
-  });
-
-  test('이미 조사한 후보는 진행 상황에서 빼고 센다', async () => {
-    const done = { competitors: [], differentiation: '', searchedAt: 't' };
-    serverWith([1, 2, 3, 4].map(n => cand(n, { interested: n <= 3, research: n === 1 ? done : null })));
-    vi.mocked(api.runResearch).mockImplementation(() => new Promise(() => {}));
-    const { user } = renderAt('/p/x/candidates');
-    await user.click(await screen.findByRole('button', { name: '비슷한 서비스 찾기' }));
-    expect(await screen.findByText('실제 웹에서 비슷한 서비스를 찾고 있어요… (0/2)')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '실제 웹에서 비슷한 서비스를 찾고 있어요…' })).toBeDisabled();
+    expect(api.runResearch).toHaveBeenCalledTimes(1);
   });
 
   test('조사가 실패하면 서버 문구를 보여주고 이 화면에 남는다', async () => {
@@ -167,7 +150,7 @@ describe('후보 고르기', () => {
     serverWith([1, 2, 3].map(n => cand(n, { interested: n < 3 })));
     let finish = () => {};
     vi.mocked(api.setInterested).mockImplementationOnce(() => new Promise(r => { finish = () => r(emptyProjectView); }));
-    vi.mocked(api.runResearch).mockResolvedValue({ ...emptyProjectView, remaining: 0 });
+    vi.mocked(api.runResearch).mockResolvedValue({ ...emptyProjectView });
     const { user } = renderAt('/p/x/candidates');
     await user.click(await screen.findByRole('checkbox', { name: '후보3' }));
     await user.click(screen.getByRole('button', { name: '비슷한 서비스 찾기' }));

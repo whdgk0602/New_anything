@@ -36,8 +36,8 @@ export const saveProfile = (id: string, profile: Profile) => request<ProjectView
 export const generateCandidates = (id: string) => request<ProjectView>('POST', `/projects/${id}/candidates/generate`);
 export const setInterested = (candidateId: string, interested: boolean) =>
   request<ProjectView>('PATCH', `/candidates/${candidateId}`, { interested });
-/** 관심 후보 하나를 조사한다. remaining이 0이 될 때까지 다시 부른다. */
-export const runResearch = (id: string) => request<ProjectView & { remaining: number }>('POST', `/projects/${id}/research`);
+/** 관심 후보 중 아직 조사하지 않은 것을 한꺼번에 조사한다. */
+export const runResearch = (id: string) => request<ProjectView>('POST', `/projects/${id}/research`);
 export const saveScores = (id: string, body: { weights: Weights; scores: Record<string, CriterionScores> }) =>
   request<ProjectView & { ranking: Ranking }>('PUT', `/projects/${id}/scores`, body);
 export const chooseFinal = (id: string, candidateId: string) => request<ProjectView>('POST', `/projects/${id}/final`, { candidateId });

@@ -7,7 +7,7 @@ import type { DB } from '../db/db';
 import type { LlmClient } from '../llm/client';
 import type { SearchProvider } from '../search/client';
 import { generateCandidates, profileSchema } from '../flow/candidates';
-import { researchCandidate } from '../flow/research';
+import { researchCandidates } from '../flow/research';
 import { pickShortlist, rankCandidates, scoresBodySchema } from '../flow/scoring';
 import { briefDraftSchema, generateBrief } from '../flow/brief';
 import { ensureSession } from '../session';
@@ -100,8 +100,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     if (interested.length < 3 || interested.length > 5) {
       throw new ApiError(400, 'SELECT_3_TO_5', '관심 있는 후보를 3~5개 골라 주세요.');
     }
-    // 요청 한 번에 후보 하나만 조사한다. 요청마다 시간이 짧게 끝나고, 화면은 진행 상황(1/3)을 보여주며
-    // 남은 후보가 없을 때까지 다시 부른다. 중간에 실패해도 앞선 결과는 남는다.
+    // 아직 조사하지 않은 후보만 한꺼번에 조사한다.
     if (researching.has(project.id)) {
       throw new ApiError(409, 'RESEARCH_IN_PROGRESS', '이미 비슷한 서비스를 찾고 있어요. 잠시만 기다려 주세요.');
     }
@@ -109,15 +108,14 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     if (pending.length > 0) {
       researching.add(project.id);
       try {
-        const research = await researchCandidate(pending[0], { llm, search });
-        await updateCandidate(db, pending[0].id, { research });
+        const results = await researchCandidates(pending, { llm, search });
+        await Promise.all(pending.map((c, i) => updateCandidate(db, c.id, { research: results[i] })));
       } finally {
         researching.delete(project.id);
       }
     }
-    const remaining = Math.max(pending.length - 1, 0);
-    if (remaining === 0) await updateProject(db, project.id, { step: 'research' });
-    res.json({ ...(await view(req, project.id)), remaining });
+    await updateProject(db, project.id, { step: 'research' });
+    res.json(await view(req, project.id));
   });
 
   // 수요 검증 링크: 조사가 끝난 관심 후보 전부로 만든다. 프로젝트마다 하나라 다시 불러도 같은 링크다.

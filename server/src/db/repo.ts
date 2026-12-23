@@ -71,10 +71,13 @@ export async function createProject(q: Queryable, sessionId: string): Promise<Pr
 }
 
 export async function getProject(q: Queryable, id: string, sessionId: string): Promise<ProjectView | null> {
-  const [row] = await q.query<ProjectRow>('SELECT * FROM projects WHERE id = $1 AND session_id = $2', [id, sessionId]);
-  if (!row) return null;
-  const survey = await getSurveyByProject(q, id);
-  return { ...toProject(row), candidates: await listCandidates(q, id), survey: survey && (await toSurveyView(q, survey)) };
+  // 거의 모든 요청이 거치는 길이라, 서로 기다릴 필요 없는 조회는 동시에 한다(DB까지 한 번 다녀오는 데 약 0.15초).
+  const [[row], candidates, survey] = await Promise.all([
+    q.query<ProjectRow>('SELECT * FROM projects WHERE id = $1 AND session_id = $2', [id, sessionId]),
+    listCandidates(q, id),
+    getSurveyByProject(q, id).then(s => s && toSurveyView(q, s)),
+  ]);
+  return row ? { ...toProject(row), candidates, survey } : null;
 }
 
 /**

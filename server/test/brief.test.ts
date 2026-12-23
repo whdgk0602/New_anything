@@ -13,7 +13,7 @@ const goodBrief = { problem: 'p', target: 't', differentiation: 'd', scope: ['�
 /** 프로필 → 후보 6개 → 관심 3개 → 조사(후보1만 검색 결과 1건) → 점수 → 후보1 최종 선택 */
 async function projectAtFinal(briefResponse: unknown, { final = true } = {}) {
   const t = await testApp({
-    llm: [{ candidates: drafts }, { competitors: [{ url: 'https://moim.app', summary: '모임 회비 관리' }], differentiation: '동아리 특화' }, briefResponse],
+    llm: [{ candidates: drafts }, { results: [{ no: 1, competitors: [{ url: 'https://moim.app', summary: '모임 회비 관리' }], differentiation: '동아리 특화' }] }, briefResponse],
     search: { '후보1': [{ title: '모임앱', url: 'https://moim.app', snippet: 's' }] },
   });
   const { body: p } = await t.agent.post('/api/projects');

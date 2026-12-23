@@ -1,29 +1,31 @@
 import type { Candidate } from '@idea/shared';
-import { fakeLlm, fakeSearch, testApp } from './helpers';
-import { researchCandidate } from '../src/flow/research';
+import { fakeLlm, fakeSearch, researchReply, testApp } from './helpers';
+import { researchCandidates } from '../src/flow/research';
 import { createTavilySearch } from '../src/search/client';
 import { ApiError, LlmUnavailableError } from '../src/errors';
 
 const cand: Candidate = { id: 'c1', projectId: 'p', title: '회비 정산', problem: '누가 냈는지 헷갈림', target: '동아리', interested: true, shortlisted: false, scores: null, research: null };
 
-describe('researchCandidate', () => {
+const researchOne = async (c: Candidate, deps: Parameters<typeof researchCandidates>[1]) => (await researchCandidates([c], deps))[0];
+
+describe('researchCandidates', () => {
   test('검색 결과 0건이면 LLM을 부르지 않고 빈 목록', async () => {
     const llm = fakeLlm([]); const search = fakeSearch({});
-    const r = await researchCandidate(cand, { llm, search, now: () => new Date('2026-12-19T00:00:00Z') });
+    const r = await researchOne(cand, { llm, search, now: () => new Date('2026-12-19T00:00:00Z') });
     expect(r).toEqual({ competitors: [], differentiation: '', searchedAt: '2026-12-19T00:00:00.000Z' });
     expect(llm.calls).toHaveLength(0);
   });
 
   test('검색어는 후보 제목과 문제로 만든다', async () => {
     const search = fakeSearch({});
-    await researchCandidate(cand, { llm: fakeLlm([]), search });
+    await researchOne(cand, { llm: fakeLlm([]), search });
     expect(search.queries).toEqual(['회비 정산 누가 냈는지 헷갈림 서비스 앱']);
   });
 
   test('검색 결과에 없는 URL은 버리고 name은 검색 결과 title을 쓴다', async () => {
     const search = fakeSearch({ '회비 정산': [{ title: '모임통장앱', url: 'https://a.com', snippet: 's' }] });
-    const llm = fakeLlm([{ competitors: [{ url: 'https://a.com', summary: '회비 관리' }, { url: 'https://fake.com', summary: '지어냄' }], differentiation: '동아리 특화' }]);
-    const r = await researchCandidate(cand, { llm, search });
+    const llm = fakeLlm([researchReply([{ competitors: [{ url: 'https://a.com', summary: '회비 관리' }, { url: 'https://fake.com', summary: '지어냄' }], differentiation: '동아리 특화' }])]);
+    const r = await researchOne(cand, { llm, search });
     expect(r.competitors).toEqual([{ name: '모임통장앱', url: 'https://a.com', summary: '회비 관리' }]);
     expect(r.differentiation).toBe('동아리 특화');
     expect(llm.calls[0].user).toContain('https://a.com');
@@ -35,18 +37,37 @@ describe('researchCandidate', () => {
       { title: 'FTP', url: 'ftp://x.com/a', snippet: 's' },
       { title: '좋은 링크', url: 'HTTPS://ok.com', snippet: 's' },
     ] });
-    const llm = fakeLlm([{ competitors: [
+    const llm = fakeLlm([researchReply([{ competitors: [
       { url: 'javascript:alert(1)', summary: '1' }, { url: 'ftp://x.com/a', summary: '2' }, { url: 'HTTPS://ok.com', summary: '3' },
-    ], differentiation: 'd' }]);
-    const r = await researchCandidate(cand, { llm, search });
+    ], differentiation: 'd' }])]);
+    const r = await researchOne(cand, { llm, search });
     expect(r.competitors.map(c => c.url)).toEqual(['HTTPS://ok.com']);
   });
 
   test('같은 URL을 두 번 주면 한 번만 남긴다', async () => {
     const search = fakeSearch({ '회비 정산': [{ title: 'A', url: 'https://a.com', snippet: 's' }] });
-    const llm = fakeLlm([{ competitors: [{ url: 'https://a.com', summary: '1' }, { url: 'https://a.com', summary: '2' }], differentiation: 'd' }]);
-    const r = await researchCandidate(cand, { llm, search });
+    const llm = fakeLlm([researchReply([{ competitors: [{ url: 'https://a.com', summary: '1' }, { url: 'https://a.com', summary: '2' }], differentiation: 'd' }])]);
+    const r = await researchOne(cand, { llm, search });
     expect(r.competitors).toHaveLength(1);
+  });
+
+  test('여러 후보를 AI에 한 번만 묻고, 후보 순서대로 돌려준다', async () => {
+    const hit = (n: number) => [{ title: `앱${n}`, url: `https://${n}.com`, snippet: 's' }];
+    const search = fakeSearch({ 가: hit(1), 다: hit(3) }); // '나'는 검색 결과가 없다
+    const llm = fakeLlm([{ results: [
+      { no: 3, competitors: [{ url: 'https://3.com', summary: '셋' }, { url: 'https://1.com', summary: '다른 후보의 결과' }], differentiation: 'd3' },
+      { no: 1, competitors: [{ url: 'https://1.com', summary: '하나' }], differentiation: 'd1' },
+    ] }]);
+    const r = await researchCandidates(['가', '나', '다'].map(title => ({ title, problem: 'p', target: 't' })), { llm, search });
+    expect(llm.calls).toHaveLength(1);
+    expect(r.map(x => x.competitors.map(c => c.name))).toEqual([['앱1'], [], ['앱3']]);
+    expect(r.map(x => x.differentiation)).toEqual(['d1', '', 'd3']);
+  });
+
+  test('답에서 빠진 후보가 있으면 올바른 답으로 보지 않는다', async () => {
+    const search = fakeSearch({ 가: [{ title: 'A', url: 'https://a.com', snippet: 's' }], 나: [{ title: 'B', url: 'https://b.com', snippet: 's' }] });
+    const llm = fakeLlm([researchReply([{ competitors: [], differentiation: '' }])]);
+    await expect(researchCandidates(['가', '나'].map(title => ({ title, problem: 'p', target: 't' })), { llm, search })).rejects.toBeInstanceOf(LlmUnavailableError);
   });
 });
 
@@ -109,36 +130,35 @@ describe('POST /api/projects/:id/research', () => {
     expect((await agent.post(`/api/projects/${id}/research`)).status).toBe(400);
   });
 
-  test('요청 한 번에 후보 하나씩 조사하고, 다 끝나면 research 단계가 된다', async () => {
-    const { agent, search, id } = await setup([answer(1), answer(2), answer(3)], 3);
-    const first = await agent.post(`/api/projects/${id}/research`).expect(200);
-    expect(first.body.remaining).toBe(2);
-    expect(first.body.step).toBe('candidates');
-    expect(first.body.candidates[0].research.competitors[0].name).toBe('서비스1');
-    expect(first.body.candidates[1].research).toBeNull();
-    expect(search.queries).toHaveLength(1);
+  test('고른 후보를 한 번에 조사하고 research 단계가 된다. 다시 불러도 또 조사하지 않는다', async () => {
+    const { agent, llm, search, id } = await setup([researchReply([answer(1), answer(2), answer(3)])], 3);
+    const { body } = await agent.post(`/api/projects/${id}/research`).expect(200);
+    expect(body.step).toBe('research');
+    expect(body.candidates.slice(0, 3).map((c: Candidate) => c.research?.competitors[0].name)).toEqual(['서비스1', '서비스2', '서비스3']);
+    expect(body.candidates.slice(3).every((c: Candidate) => c.research === null)).toBe(true);
     await agent.post(`/api/projects/${id}/research`).expect(200);
-    const last = await agent.post(`/api/projects/${id}/research`).expect(200);
-    expect(last.body.remaining).toBe(0);
-    expect(last.body.step).toBe('research');
-    expect(last.body.candidates.slice(3).every((c: Candidate) => c.research === null)).toBe(true);
-    const again = await agent.post(`/api/projects/${id}/research`).expect(200);
-    expect(again.body.remaining).toBe(0);
     expect(search.queries).toHaveLength(3);
+    expect(llm.calls).toHaveLength(2); // 후보 만들기 1번, 조사 1번
   });
 
-  test('중간에 실패하면 앞선 결과는 남고, 다시 하면 남은 후보만 조사한다', async () => {
-    const { agent, search, id } = await setup([answer(1), new LlmUnavailableError('down'), answer(2), answer(3)], 3);
-    await agent.post(`/api/projects/${id}/research`).expect(200);
-    const failed = await agent.post(`/api/projects/${id}/research`);
-    expect(failed.status).toBe(503);
+  test('나중에 고른 후보만 새로 조사한다', async () => {
+    const { agent, search, id } = await setup([researchReply([answer(1), answer(2), answer(3)])], 3);
+    const { body } = await agent.post(`/api/projects/${id}/research`).expect(200);
+    await agent.patch(`/api/candidates/${body.candidates[3].id}`).send({ interested: true }).expect(200);
+    const again = await agent.post(`/api/projects/${id}/research`).expect(200);
+    expect(again.body.candidates[3].research).toMatchObject({ competitors: [] });
+    expect(again.body.candidates[0].research.differentiation).toBe('차별1');
+    expect(search.queries).toHaveLength(4);
+  });
+
+  test('실패하면 503이고 단계와 결과가 그대로라 다시 할 수 있다', async () => {
+    const { agent, id } = await setup([new LlmUnavailableError('down'), researchReply([answer(1), answer(2), answer(3)])], 3);
+    expect((await agent.post(`/api/projects/${id}/research`)).status).toBe(503);
     const mid = await agent.get(`/api/projects/${id}`);
-    expect(mid.body.candidates[0].research).not.toBeNull();
-    expect(mid.body.candidates[1].research).toBeNull();
-    await agent.post(`/api/projects/${id}/research`).expect(200);
-    const last = await agent.post(`/api/projects/${id}/research`).expect(200);
-    expect(last.body.remaining).toBe(0);
-    expect(search.queries).toHaveLength(4); // 1, 2(실패), 2, 3
+    expect(mid.body.step).toBe('candidates');
+    expect(mid.body.candidates[0].research).toBeNull();
+    const retry = await agent.post(`/api/projects/${id}/research`).expect(200);
+    expect(retry.body.step).toBe('research');
   });
 
   test('같은 프로젝트의 조사가 진행 중이면 두 번째 요청은 409', async () => {
@@ -150,8 +170,6 @@ describe('POST /api/projects/:id/research', () => {
     const [a, b] = await Promise.all([t.agent.post(`/api/projects/${p.id}/research`), t.agent.post(`/api/projects/${p.id}/research`)]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     expect((a.status === 409 ? a : b).body).toEqual({ code: 'RESEARCH_IN_PROGRESS', message: '이미 비슷한 서비스를 찾고 있어요. 잠시만 기다려 주세요.' });
-    expect(t.search.queries).toHaveLength(1);
-    const after = await t.agent.post(`/api/projects/${p.id}/research`).expect(200);
-    expect(after.body.remaining).toBe(1);
+    expect(t.search.queries).toHaveLength(3);
   });
 });

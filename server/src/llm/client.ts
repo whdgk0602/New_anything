@@ -8,6 +8,10 @@ export interface LlmClient {
 
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 const DEFAULT_TIMEOUT_MS = 45_000;
+/** 이 시간 안에 답이 없으면 다음 모델에도 함께 물어본다. 보통은 이 안에 끝나므로 무료 한도(하루 50번)를 거의 더 쓰지 않는다. */
+const DEFAULT_HEDGE_MS = 20_000;
+/** 모델을 몇 개 쓰든 이 시간이 지나면 포기한다. 화면이 끝없이 기다리지 않게 한다. */
+const DEFAULT_TOTAL_MS = 75_000;
 const FORMAT_ERROR = '응답 형식 오류';
 
 /** 응답 텍스트에서 JSON만 꺼낸다. ```json ... ``` 코드 펜스가 있으면 벗긴다. */
@@ -24,12 +28,16 @@ export function createOpenRouterClient(o: {
   models: string[];
   fetchFn?: typeof fetch;
   timeoutMs?: number;
+  hedgeMs?: number;
+  totalMs?: number;
 }): LlmClient {
   if (o.models.length === 0) throw new Error('OPENROUTER_MODELS is empty');
   const fetchFn = o.fetchFn ?? fetch;
-  const timeoutMs = o.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, hedgeMs = DEFAULT_HEDGE_MS, totalMs = DEFAULT_TOTAL_MS } = o;
 
-  async function attempt<T>(model: string, system: string, user: string, schema: z.ZodType<T>): Promise<Attempt<T>> {
+  type Ask<T> = { system: string; user: string; schema: z.ZodType<T> };
+
+  async function attempt<T>(model: string, { system, user, schema }: Ask<T>, signal: AbortSignal): Promise<Attempt<T>> {
     let res: TextResponse;
     try {
       res = await fetchTextWithTimeout(fetchFn, ENDPOINT, {
@@ -42,8 +50,9 @@ export function createOpenRouterClient(o: {
             { role: 'user', content: user },
           ],
           response_format: { type: 'json_object' },
+          reasoning: { enabled: false }, // 답하기 전 긴 생각을 끈다. 켜 두면 몇 배 느리다
         }),
-      }, timeoutMs);
+      }, timeoutMs, signal);
     } catch {
       return { ok: false, retrySameModel: false, reason: '시간 초과 또는 네트워크 오류' }; // 본문까지 포함
     }
@@ -59,20 +68,49 @@ export function createOpenRouterClient(o: {
     }
   }
 
+  /** 모델 하나에 묻는다. 형식만 틀렸으면 한 번 더 묻는다. */
+  async function askModel<T>(model: string, ask: Ask<T>, signal: AbortSignal): Promise<Attempt<T>> {
+    for (let retried = false; ; retried = true) {
+      const result = await attempt(model, ask, signal);
+      if (result.ok || signal.aborted) return result;
+      console.warn(`[llm] ${model} 실패: ${result.reason}`);
+      if (!result.retrySameModel || retried) return result;
+    }
+  }
+
   return {
-    async completeJson({ system, user, schema }) {
-      for (const model of o.models) {
-        let result = await attempt(model, system, user, schema);
-        if (!result.ok) {
-          console.warn(`[llm] ${model} 실패: ${result.reason}`);
-          if (result.retrySameModel) {
-            result = await attempt(model, system, user, schema);
-            if (!result.ok) console.warn(`[llm] ${model} 실패: ${result.reason}`);
+    /** 앞 모델이 실패하거나 hedgeMs 안에 답하지 않으면 다음 모델에 묻고, 먼저 온 올바른 답을 쓴다. */
+    completeJson<T>(ask: Ask<T>) {
+      return new Promise<T>((resolve, reject) => {
+        const controller = new AbortController();
+        let next = 0;
+        let running = 0;
+        let hedge: ReturnType<typeof setTimeout> | undefined;
+        const finish = (settle: () => void) => {
+          clearTimeout(hedge);
+          clearTimeout(total);
+          settle();
+          controller.abort(); // 아직 답하지 않은 모델은 그만 기다린다
+        };
+        const total = setTimeout(() => finish(() => reject(new LlmUnavailableError('timed out'))), totalMs);
+
+        const startNext = () => {
+          clearTimeout(hedge);
+          if (next >= o.models.length) {
+            if (running === 0) finish(() => reject(new LlmUnavailableError('all models failed')));
+            return;
           }
-        }
-        if (result.ok) return result.value;
-      }
-      throw new LlmUnavailableError('all models failed');
+          running += 1;
+          void askModel(o.models[next++], ask, controller.signal).then(result => {
+            running -= 1;
+            if (controller.signal.aborted) return;
+            if (result.ok) finish(() => resolve(result.value));
+            else startNext();
+          });
+          hedge = setTimeout(startNext, hedgeMs);
+        };
+        startNext();
+      });
     },
   };
 }

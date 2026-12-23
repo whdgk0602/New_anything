@@ -57,11 +57,9 @@ export async function testApp(opts: { llm?: unknown[]; search?: Record<string, S
   return { app, db, llm, search, agent: request.agent(app) };
 }
 
-/** 조사는 요청 한 번에 후보 하나씩이다. 남은 후보가 없을 때까지 부른다. */
-export async function researchAll(agent: ReturnType<typeof request.agent>, id: string) {
-  for (let i = 0; i < 10; i++) {
-    const res = await agent.post(`/api/projects/${id}/research`).expect(200);
-    if (res.body.remaining === 0) return res;
-  }
-  throw new Error('research did not finish');
-}
+/** 고른 후보를 모두 조사한다. */
+export const researchAll = (agent: ReturnType<typeof request.agent>, id: string) => agent.post(`/api/projects/${id}/research`).expect(200);
+
+type ResearchAnswer = { competitors: { url: string; summary: string }[]; differentiation: string };
+/** 후보 순서대로 적은 조사 답을 AI 응답 하나로 묶는다. nos는 물어본 후보 번호(검색 결과가 없는 후보는 묻지 않는다). */
+export const researchReply = (answers: ResearchAnswer[], nos = answers.map((_, i) => i + 1)) => ({ results: answers.map((a, i) => ({ no: nos[i], ...a })) });
