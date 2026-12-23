@@ -12,7 +12,7 @@ const json = (v: unknown) => (v == null ? null : JSON.stringify(v));
 
 type ProjectRow = {
   id: string; step: Project['step']; profile_json: Project['profile']; weights_json: Project['weights'];
-  final_candidate_id: string | null; brief_json: Project['brief']; created_at: string; updated_at: string;
+  final_candidate_id: string | null; brief_json: Project['brief']; decision_json: Project['decision']; created_at: string; updated_at: string;
 };
 type CandidateRow = {
   id: string; project_id: string; title: string; problem: string; target: string;
@@ -28,6 +28,7 @@ function toProject(r: ProjectRow): Project {
     weights: r.weights_json,
     finalCandidateId: r.final_candidate_id,
     brief: r.brief_json,
+    decision: r.final_candidate_id ? r.decision_json : null, // 선택을 비우면 그때의 기록도 뜻이 없다
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -110,12 +111,13 @@ const projectColumns = {
   weights: 'weights_json',
   finalCandidateId: 'final_candidate_id',
   brief: 'brief_json',
+  decision: 'decision_json',
 } as const;
 
 export async function updateProject(
   q: Queryable,
   id: string,
-  patch: Partial<Pick<Project, 'step' | 'profile' | 'weights' | 'finalCandidateId' | 'brief'>>,
+  patch: Partial<Pick<Project, 'step' | 'profile' | 'weights' | 'finalCandidateId' | 'brief' | 'decision'>>,
 ): Promise<void> {
   const sets: string[] = [];
   const values: unknown[] = [];

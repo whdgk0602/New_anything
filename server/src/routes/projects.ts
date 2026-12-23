@@ -11,6 +11,7 @@ import { researchCandidates } from '../flow/research';
 import { applyBodySchema, generateVariants, refineCandidate, variantsBodySchema } from '../flow/refine';
 import { pickShortlist, rankCandidates, scoresBodySchema } from '../flow/scoring';
 import { briefDraftSchema, generateBrief } from '../flow/brief';
+import { makeDecision, reasonSchema } from '../flow/decision';
 import { ensureSession } from '../session';
 
 export type Deps = { db: DB; llm: LlmClient; search: SearchProvider };
@@ -36,7 +37,8 @@ function parseBody<T>(schema: z.ZodType<T>, body: unknown, code: string): T {
 }
 
 const interestedSchema = z.object({ interested: z.boolean({ message: '관심 표시 값이 올바르지 않아요.' }) });
-const finalSchema = z.object({ candidateId: z.string() });
+const finalSchema = z.object({ candidateId: z.string(), reason: reasonSchema.default('') });
+const briefBodySchema = briefDraftSchema.extend({ reason: reasonSchema.optional() });
 const INVALID_SCORES = () => new ApiError(400, 'INVALID_SCORES', '모든 후보에 1~5점을 매겨 주세요.');
 
 export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secureCookies: boolean }): Router {
@@ -245,12 +247,12 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
 
   router.post('/projects/:id/final', async (req, res) => {
     const project = await loadProject(req);
-    const { candidateId } = parseBody(finalSchema, req.body, 'INVALID_BODY');
+    const { candidateId, reason } = parseBody(finalSchema, req.body, 'INVALID_BODY');
     const candidate = project.candidates.find(c => c.id === candidateId);
     if (!candidate?.shortlisted) throw new ApiError(400, 'NOT_SHORTLISTED', '상위 후보 중에서 골라 주세요.');
     // 다른 아이디어로 바꾸면 이전 기획서를 비운다. 남겨 두면 새 초안을 만들다 실패했을 때 옛 기획서가 새 선택의 것처럼 보인다.
     const changed = candidateId !== project.finalCandidateId;
-    await updateProject(db, project.id, { finalCandidateId: candidateId, step: 'brief', ...(changed && { brief: null }) });
+    await updateProject(db, project.id, { finalCandidateId: candidateId, step: 'brief', decision: makeDecision(project, candidateId, reason), ...(changed && { brief: null }) });
     res.json(await view(req, project.id));
   });
 
@@ -266,8 +268,10 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     const project = await loadProject(req);
     if (!project.brief) throw new ApiError(400, 'BRIEF_REQUIRED', '먼저 기획서를 만들어 주세요.');
     // 본문만 받는다. 제목과 근거(경쟁 서비스, 검증 상태)는 서버에 저장된 값을 유지한다.
-    const draft = parseBody(briefDraftSchema, req.body, 'INVALID_BRIEF');
-    await updateProject(db, project.id, { brief: { ...project.brief, ...draft } });
+    const { reason, ...draft } = parseBody(briefBodySchema, req.body, 'INVALID_BRIEF');
+    // 고른 이유만 고칠 수 있다. 그때의 점수와 순위는 그대로 둔다.
+    const decision = reason !== undefined && project.decision ? { ...project.decision, reason } : undefined;
+    await updateProject(db, project.id, { brief: { ...project.brief, ...draft }, ...(decision && { decision }) });
     res.json(await view(req, project.id));
   });
 

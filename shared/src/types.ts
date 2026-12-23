@@ -72,6 +72,15 @@ export type Brief = {
 
 export type ProjectStep = 'profile' | 'candidates' | 'research' | 'refine' | 'scoring' | 'brief';
 
+/** 최종 아이디어를 고른 순간의 기록. others는 점수가 높은 순서이고, weakest는 가장 낮은 기준(총점이 같거나 더 높았으면 null). */
+export type Decision = {
+  reason: string;
+  rank: number;
+  count: number;
+  total: number;
+  others: { title: string; total: number; weakest: { key: WeightKey; score: number } | null }[];
+};
+
 export type Project = {
   id: string;
   step: ProjectStep;
@@ -79,6 +88,8 @@ export type Project = {
   weights: Weights;
   finalCandidateId: string | null;
   brief: Brief | null;
+  /** 최종 아이디어가 없거나, 이 기록이 생기기 전에 골랐으면 없다. */
+  decision?: Decision | null;
   createdAt: string;
   updatedAt: string;
 };

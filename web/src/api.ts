@@ -27,7 +27,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export type Ranking = { id: string; total: number }[];
-export type BriefBody = Pick<Brief, 'problem' | 'target' | 'differentiation' | 'scope' | 'schedule'>;
+export type BriefBody = Pick<Brief, 'problem' | 'target' | 'differentiation' | 'scope' | 'schedule'> & { reason?: string };
 
 export const createProject = () => request<ProjectView>('POST', '/projects');
 export const listProjects = () => request<ProjectSummary[]>('GET', '/projects');
@@ -46,7 +46,7 @@ export const undoRefine = (candidateId: string) => request<ProjectView>('POST', 
 
 export const saveScores = (id: string, body: { weights: Weights; scores: Record<string, CriterionScores> }) =>
   request<ProjectView & { ranking: Ranking }>('PUT', `/projects/${id}/scores`, body);
-export const chooseFinal = (id: string, candidateId: string) => request<ProjectView>('POST', `/projects/${id}/final`, { candidateId });
+export const chooseFinal = (id: string, candidateId: string, reason: string) => request<ProjectView>('POST', `/projects/${id}/final`, { candidateId, reason });
 export const generateBrief = (id: string) => request<ProjectView>('POST', `/projects/${id}/brief/generate`);
 export const saveBrief = (id: string, body: BriefBody) => request<ProjectView>('PUT', `/projects/${id}/brief`, body);
 

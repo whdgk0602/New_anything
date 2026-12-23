@@ -39,6 +39,51 @@ describe('기획서', () => {
     expect(screen.getByText('실제 사용자 검증: 미실시')).toBeInTheDocument();
   });
 
+  describe('고른 이유', () => {
+    const research = { competitors: [], differentiation: '', searchedAt: 't' };
+    const decided = (over: Partial<ProjectView> = {}): ProjectView => viewWithBrief(brief(), {
+      decision: {
+        reason: '매주 겪는 일이라서', rank: 1, count: 3, total: 4.3,
+        others: [{ title: '러닝 앱', total: 3.7, weakest: { key: 'differentiation', score: 2 } }, { title: '냉장고 관리', total: 4.3, weakest: null }],
+      },
+      candidates: [{
+        id: 'c1', projectId: 'x', title: '동아리 회비 정산', problem: 'p', target: 't', interested: true, shortlisted: true, scores: null, research,
+        refinement: { original: { title: '회비 앱', problem: 'p', target: 't', research }, kind: 'merge', change: 'c', checks: ['입금 내역을 받을 수 있는지'], merged: [{ id: 'c2', title: '총무 인수인계' }] },
+      }],
+      ...over,
+    });
+
+    test('고른 이유, 순위, 바뀐 과정, 고르지 않은 후보, 확인할 것을 보여준다', async () => {
+      vi.mocked(api.getProject).mockResolvedValue(decided());
+      renderAt('/p/x/brief');
+      expect(await screen.findByText('매주 겪는 일이라서')).toBeInTheDocument();
+      expect(screen.getByText('3개 후보 중 1위 (4.3점) · 처음 아이디어: 회비 앱 → 다른 후보와 합치기 (총무 인수인계)')).toBeInTheDocument();
+      expect(screen.getByText('러닝 앱: 3.7점, 차별성 2점이 가장 낮았어요')).toBeInTheDocument();
+      expect(screen.getByText('냉장고 관리: 4.3점, 점수는 같거나 더 높았어요')).toBeInTheDocument();
+      expect(screen.getByText('입금 내역을 받을 수 있는지')).toBeInTheDocument();
+      expect(screen.getByText('다듬기 전 아이디어(회비 앱)로 찾은 결과예요.')).toBeInTheDocument();
+    });
+
+    test('수정에서 이유를 고칠 수 있다', async () => {
+      vi.mocked(api.getProject).mockResolvedValue(decided());
+      vi.mocked(api.saveBrief).mockReset().mockResolvedValue(decided());
+      const { user } = renderAt('/p/x/brief');
+      await user.click(await screen.findByRole('button', { name: '수정' }));
+      const input = screen.getByRole('textbox', { name: '이 아이디어를 고른 이유' });
+      await user.clear(input);
+      await user.type(input, '새 이유');
+      await user.click(screen.getByRole('button', { name: '저장' }));
+      expect(api.saveBrief).toHaveBeenCalledWith('x', expect.objectContaining({ reason: '새 이유' }));
+    });
+
+    test('이 기록이 생기기 전의 기획서에는 항목이 없다', async () => {
+      vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+      renderAt('/p/x/brief');
+      await screen.findByRole('heading', { name: '동아리 회비 정산' });
+      expect(screen.queryByText('이 아이디어를 고른 이유')).not.toBeInTheDocument();
+    });
+  });
+
   test('근거에 비슷한 서비스가 없으면 안내 문구', async () => {
     vi.mocked(api.getProject).mockResolvedValue(viewWithBrief(brief({ evidence: { competitors: [], validationStatus: 'not_conducted' } })));
     renderAt('/p/x/brief');

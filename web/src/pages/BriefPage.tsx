@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
-import { COPY, type Brief, type ProjectView, type ValidationStatus } from '@idea/shared';
+import { COPY, CRITERIA, DEMAND_LABEL, REFINE_KINDS, type Brief, type Decision, type ProjectView, type Refinement, type ValidationStatus } from '@idea/shared';
 import { generateBrief, getProject, saveBrief, type BriefBody } from '../api';
 import { Empty } from '../components/Empty';
 import { ErrorBox, Notice } from '../components/ErrorBox';
@@ -20,14 +20,15 @@ const OVERFLOW_NOTICE = '내용이 길어서 A4 한 장을 넘어요. 지금 저
 
 const SCHEDULE_FORMAT_ERROR = '일정은 한 줄에 "1주차: 할 일"처럼 적어 주세요.';
 
-type Draft = { problem: string; target: string; differentiation: string; scope: string; schedule: string };
+type Draft = { problem: string; target: string; differentiation: string; scope: string; schedule: string; reason: string };
 
-const toDraft = (b: Brief): Draft => ({
+const toDraft = (b: Brief, reason: string): Draft => ({
   problem: b.problem,
   target: b.target,
   differentiation: b.differentiation,
   scope: b.scope.join('\n'),
   schedule: b.schedule.map(s => `${s.week}주차: ${s.task}`).join('\n'),
+  reason,
 });
 
 const lines = (text: string) => text.split('\n').map(l => l.trim()).filter(Boolean);
@@ -124,7 +125,7 @@ export function BriefPage() {
   const set = (key: keyof Draft, value: string) => setDraft(d => (d ? { ...d, [key]: value } : d));
 
   function startEdit() {
-    setDraft(toDraft(brief!));
+    setDraft(toDraft(brief!, view!.decision?.reason ?? ''));
     setError(null);
     setFormError(null);
   }
@@ -140,7 +141,7 @@ export function BriefPage() {
     setBusy(true);
     setError(null);
     try {
-      setView(await saveBrief(id, body));
+      setView(await saveBrief(id, view!.decision ? { ...body, reason: draft!.reason } : body));
       setDraft(null);
     } catch (err) {
       setError(err);
@@ -199,6 +200,12 @@ export function BriefPage() {
                 <span>일정 (한 줄에 "주차: 할 일")</span>
                 <textarea className="input" rows={6} value={draft.schedule} onChange={e => set('schedule', e.target.value)} />
               </label>
+              {view.decision && (
+                <label className="field">
+                  <span>이 아이디어를 고른 이유</span>
+                  <input type="text" className="input" maxLength={200} value={draft.reason} onChange={e => set('reason', e.target.value)} />
+                </label>
+              )}
               {formError && <Notice message={formError} />}
               <ErrorBox error={error} />
               <div className="actions-row">
@@ -252,6 +259,12 @@ export function BriefPage() {
 
           {/* 근거는 저장된 조사·응답 데이터로 채운다. 수정 중에도 그대로 보이고, 사용자가 고칠 수 없다. */}
           <dl className="brief-rows evidence">
+            {view.decision && (
+              <div className="wide">
+                <dt>이 아이디어를 고른 이유</dt>
+                <dd><DecisionRecord d={view.decision} refined={refined} /></dd>
+              </div>
+            )}
             <div className="wide brief-tile">
               <dt>실제 반응</dt>
               <dd>
@@ -285,6 +298,45 @@ export function BriefPage() {
             </div>
           </dl>
         </article>
+      </div>
+    </div>
+  );
+}
+
+const CRITERION_LABEL = Object.fromEntries([...CRITERIA, { key: 'demand', label: DEMAND_LABEL }].map(c => [c.key, c.label]));
+
+/** 고른 순간의 기록. 점수와 순위는 저장된 값이고, 고른 이유만 사용자가 적는다. */
+function DecisionRecord({ d, refined }: { d: Decision; refined?: Refinement | null }) {
+  const how = refined && REFINE_KINDS.find(k => k.key === refined.kind)?.label;
+  return (
+    <div className="decision">
+      {d.reason && <p className="decision-reason">{d.reason}</p>}
+      <p>
+        {d.count}개 후보 중 {d.rank}위 ({d.total}점)
+        {refined && ` · 처음 아이디어: ${refined.original.title} → ${how}`}
+        {refined && refined.merged.length > 0 && ` (${refined.merged.map(m => m.title).join(', ')})`}
+      </p>
+      <div className="decision-lists">
+        {d.others.length > 0 && (
+          <div>
+            <p className="decision-label">고르지 않은 후보</p>
+            <ul aria-label="고르지 않은 후보">
+              {d.others.map((o, i) => (
+                <li key={i}>
+                  {o.title}: {o.total}점, {o.weakest ? `${CRITERION_LABEL[o.weakest.key]} ${o.weakest.score}점이 가장 낮았어요` : '점수는 같거나 더 높았어요'}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {refined && refined.checks.length > 0 && (
+          <div>
+            <p className="decision-label">만들기 전에 확인할 것 (AI가 짚은 것)</p>
+            <ul aria-label="만들기 전에 확인할 것">
+              {refined.checks.map((c, i) => <li key={i}>{c}</li>)}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );

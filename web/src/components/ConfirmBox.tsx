@@ -4,13 +4,14 @@ import { useEffect, useRef, type ReactNode } from 'react';
  * 지워지는 것이 있을 때 화면 안에서 한 번 더 묻는다(브라우저 확인 창 대신).
  * 누른 버튼에서 떨어진 곳에 나타날 수 있으므로, 열리면 상자로 포커스를 옮겨 화면에 보이게 한다.
  */
-export function ConfirmBox(props: { label: string; confirmText: string; onConfirm: () => void; onCancel: () => void; children: ReactNode }) {
-  const { label, confirmText, onConfirm, onCancel, children } = props;
+export function ConfirmBox(props: { label: string; confirmText: string; onConfirm: () => void; onCancel: () => void; field?: ReactNode; children: ReactNode }) {
+  const { label, confirmText, onConfirm, onCancel, field, children } = props;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), []);
   return (
     <div ref={ref} className="tile confirm" role="group" aria-label={label} tabIndex={-1}>
       <p>{children}</p>
+      {field}
       <div className="actions-row">
         <button type="button" className="btn btn-soft btn-small" onClick={onCancel}>취소</button>
         <button type="button" className="btn btn-primary btn-small" onClick={onConfirm}>{confirmText}</button>

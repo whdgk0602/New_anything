@@ -95,7 +95,10 @@ describe('점수 매기기', () => {
     const list = await screen.findByRole('list', { name: '순위' });
     const second = within(list).getAllByRole('listitem')[1];
     await user.click(within(second).getByRole('button', { name: '이 아이디어로 정하기' }));
-    expect(api.chooseFinal).toHaveBeenCalledWith('x', 'a');
+    expect(api.chooseFinal).not.toHaveBeenCalled();
+    await user.type(within(second).getByLabelText('고른 이유를 한 줄로 남겨 주세요 (선택)'), '매주 겪어서');
+    await user.click(within(second).getByRole('button', { name: '기획서 만들기' }));
+    expect(api.chooseFinal).toHaveBeenCalledWith('x', 'a', '매주 겪어서');
     expect(api.generateBrief).toHaveBeenCalledWith('x');
     expect(calls).toEqual(['final', 'brief']);
     expect(await screen.findByRole('heading', { name: '기획서' })).toBeInTheDocument();
@@ -110,6 +113,7 @@ describe('점수 매기기', () => {
     await fillAll(user);
     await user.click(screen.getByRole('button', { name: '순위 보기' }));
     await user.click((await screen.findAllByRole('button', { name: '이 아이디어로 정하기' }))[0]);
+    await user.click(screen.getByRole('button', { name: '기획서 만들기' }));
     expect(await screen.findByText('AI 응답이 지연되고 있어요. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '점수 매기기' })).toBeInTheDocument();
   });
@@ -171,10 +175,10 @@ describe('점수 매기기', () => {
       await user.click(await screen.findByRole('button', { name: '순위 보기' }));
       expect(api.saveScores).toHaveBeenCalled();
       await user.click((await screen.findAllByRole('button', { name: '이 아이디어로 정하기' }))[0]);
-      const box = screen.getByRole('group', { name: '기획서 새로 만들기 확인' });
+      const box = screen.getByRole('group', { name: '최종 아이디어 정하기' });
       expect(api.chooseFinal).not.toHaveBeenCalled();
       await user.click(within(box).getByRole('button', { name: '새로 만들기' }));
-      expect(api.chooseFinal).toHaveBeenCalledWith('x', 'a');
+      expect(api.chooseFinal).toHaveBeenCalledWith('x', 'a', '');
     });
   });
 

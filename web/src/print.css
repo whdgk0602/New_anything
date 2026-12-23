@@ -6,7 +6,8 @@
    .is-paper는 paper.ts가 높이를 잴 때 쓰는 복사본이다. 아래 두 묶음의 값이 같아야 잰 높이와 인쇄 높이가 같다. */
 .brief-sheet { --paper-font: 15px; }
 .brief-sheet[data-density='1'] { --paper-font: 13.5px; }
-.brief-sheet[data-density='2'] { --paper-font: 12px; }
+.brief-sheet[data-density='2'] { --paper-font: 12px; gap: 1.1em; }
+.brief-sheet[data-density='2'] .brief-rows { row-gap: 1em; }
 
 .brief-sheet.is-paper { position: absolute; top: 0; left: -9999px; visibility: hidden; width: 210mm; min-height: 0; padding: 14mm 15mm 10mm; font-size: var(--paper-font); }
 

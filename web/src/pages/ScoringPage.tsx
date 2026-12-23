@@ -38,8 +38,10 @@ export function ScoringPage() {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<null | 'rank' | string>(null);
-  /** 기획서가 지워지는 일을 하기 전에 묻는 중. 'rank'이거나 고른 후보 id */
+  /** 묻는 중인 일. 점수 바꾸기('rank')이거나 최종으로 고른 후보 id */
   const [confirming, setConfirming] = useState<null | 'rank' | string>(null);
+  /** 고른 이유. 기획서 만들기가 실패해도 다시 적지 않게 남겨 둔다. */
+  const [reason, setReason] = useState('');
 
   const load = () => {
     setLoadError(null);
@@ -47,6 +49,7 @@ export function ScoringPage() {
       .then(p => {
         setView(p);
         setWeights(p.weights);
+        setReason(p.decision?.reason ?? '');
         setDraft(draftFrom(p.candidates.filter(c => c.interested)));
       })
       .catch(setLoadError);
@@ -108,7 +111,7 @@ export function ScoringPage() {
     setBusy(candidateId);
     setError(null);
     try {
-      await chooseFinal(id, candidateId);
+      await chooseFinal(id, candidateId, reason.trim());
       await generateBrief(id);
       navigate(`/p/${id}/brief`);
     } catch (err) {
@@ -211,15 +214,26 @@ export function ScoringPage() {
                     {c.shortlisted && (
                       <div className="rank-foot">
                         <span className="badge">상위 후보</span>
-                        <button type="button" className="btn btn-primary btn-small" disabled={busy !== null || confirming === c.id} onClick={() => (hasBrief ? setConfirming(c.id) : pick(c.id))}>
+                        <button type="button" className="btn btn-primary btn-small" disabled={busy !== null || confirming === c.id} onClick={() => setConfirming(c.id)}>
                           {busy === c.id && <Spinner />}
                           이 아이디어로 정하기
                         </button>
                       </div>
                     )}
                     {confirming === c.id && (
-                      <ConfirmBox label="기획서 새로 만들기 확인" confirmText="새로 만들기" onConfirm={() => pick(c.id)} onCancel={() => setConfirming(null)}>
-                        이미 만든 기획서가 있어요. 새 초안을 만들면 고친 내용까지 지워져요.
+                      <ConfirmBox
+                        label="최종 아이디어 정하기"
+                        confirmText={hasBrief ? '새로 만들기' : '기획서 만들기'}
+                        onConfirm={() => pick(c.id)}
+                        onCancel={() => setConfirming(null)}
+                        field={
+                          <label className="field">
+                            <span>고른 이유를 한 줄로 남겨 주세요 (선택)</span>
+                            <input type="text" className="input" maxLength={200} value={reason} onChange={e => setReason(e.target.value)} />
+                          </label>
+                        }
+                      >
+                        {hasBrief ? '이미 만든 기획서가 있어요. 새 초안을 만들면 고친 내용까지 지워져요.' : '이 아이디어로 한 장 기획서를 만들어요.'}
                       </ConfirmBox>
                     )}
                   </div>
