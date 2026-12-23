@@ -1,4 +1,4 @@
-import type { CriterionKey, QuestionKey, Weights } from './types';
+import type { CriterionKey, QuestionKey, RefineKind, Weights } from './types';
 
 export const QUESTIONS: { key: QuestionKey; label: string }[] = [
   { key: 'recentHassle', label: '최근 한 달 동안 귀찮았던 일은?' },
@@ -11,6 +11,12 @@ export const CRITERIA: { key: CriterionKey; label: string }[] = [
   { key: 'feasibility', label: '실현 가능성' },
   { key: 'differentiation', label: '차별성' },
   { key: 'interest', label: '본인 관심도' },
+];
+
+export const REFINE_KINDS: { key: RefineKind; label: string }[] = [
+  { key: 'narrow', label: '대상 좁히기' },
+  { key: 'change', label: '방식 바꾸기' },
+  { key: 'merge', label: '다른 후보와 합치기' },
 ];
 
 export const DEFAULT_WEIGHTS: Weights = { feasibility: 3, differentiation: 3, interest: 3, demand: 3 };

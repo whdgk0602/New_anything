@@ -4,7 +4,7 @@ import type { ProjectStep, ProjectSummary } from '@idea/shared';
 import { listProjects } from '../api';
 
 const FIRST = 3;
-const STEP_LABEL: Record<ProjectStep, string> = { profile: '질문', candidates: '후보', research: '조사', scoring: '점수', brief: '기획서' };
+const STEP_LABEL: Record<ProjectStep, string> = { profile: '질문', candidates: '후보', research: '조사', refine: '다듬기', scoring: '점수', brief: '기획서' };
 
 /** 이 브라우저에서 하던 기록. 없거나 불러오지 못하면 아무것도 보여주지 않는다(새로 시작하는 데는 지장이 없다). */
 export function ResumeList() {

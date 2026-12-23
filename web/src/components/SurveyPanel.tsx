@@ -3,8 +3,8 @@ import type { ProjectView } from '@idea/shared';
 import { closeSurvey, createSurvey } from '../api';
 import { ErrorBox } from './ErrorBox';
 
-/** 수요 검증 링크 만들기·복사·마감. 조사 결과 화면과 점수 화면에서 같이 쓴다. */
-export function SurveyPanel({ view, onChange }: { view: ProjectView; onChange: (v: ProjectView) => void }) {
+/** 수요 검증 링크 만들기·복사·마감. 만드는 곳은 다듬기 화면이고, 점수 화면에는 링크가 있을 때만 나온다. */
+export function SurveyPanel({ view, onChange, disabled = false }: { view: ProjectView; onChange: (v: ProjectView) => void; disabled?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [copied, setCopied] = useState(false);
@@ -38,7 +38,7 @@ export function SurveyPanel({ view, onChange }: { view: ProjectView; onChange: (
           <p className="sub small">
             {survey
               ? '응답이 3명 이상 모인 후보는 점수 화면의 "수요" 칸에 자동으로 반영돼요.'
-              : '친구들에게 보내 실제 반응을 모아요. 건너뛰어도 끝까지 진행할 수 있어요.'}
+              : '친구들에게 보내 실제 반응을 모아요. 건너뛰어도 끝까지 진행할 수 있어요. 링크를 만들면 아이디어를 더 바꿀 수 없어요.'}
           </p>
         </div>
         {survey && (
@@ -58,7 +58,7 @@ export function SurveyPanel({ view, onChange }: { view: ProjectView; onChange: (
         <SurveyLink url={`${location.origin}/v/${survey.id}`} copied={copied} onCopy={copy} />
       ) : (
         <div>
-          <button type="button" className="btn btn-dark btn-wide-sm" disabled={busy} onClick={() => run(() => createSurvey(view.id))}>
+          <button type="button" className="btn btn-dark btn-wide-sm" disabled={busy || disabled} onClick={() => run(() => createSurvey(view.id))}>
             {busy ? '링크를 만들고 있어요…' : '응답 링크 만들기'}
           </button>
         </div>

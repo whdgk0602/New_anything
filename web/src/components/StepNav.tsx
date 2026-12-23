@@ -4,6 +4,7 @@ const STEPS = [
   { path: 'profile', label: '질문' },
   { path: 'candidates', label: '후보' },
   { path: 'research', label: '조사' },
+  { path: 'refine', label: '다듬기' },
   { path: 'scoring', label: '점수' },
   { path: 'brief', label: '기획서' },
 ];

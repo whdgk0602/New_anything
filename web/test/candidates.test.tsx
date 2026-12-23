@@ -192,13 +192,13 @@ describe('비슷한 서비스', () => {
     expect(screen.getByText('동아리 특화')).toBeInTheDocument();
   });
 
-  test('관심 후보만 보여주고 점수 화면으로 가는 링크가 있다', async () => {
+  test('관심 후보만 보여주고 다듬기 화면으로 가는 링크가 있다', async () => {
     vi.mocked(api.getProject).mockResolvedValue(viewWithResearch(research()));
     renderAt('/p/x/research');
     const section = await screen.findByRole('region', { name: '후보1' });
     expect(within(section).getByText('비슷한 서비스를 찾지 못했어요')).toBeInTheDocument();
     expect(screen.queryByText('후보2')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '점수 매기러 가기' })).toHaveAttribute('href', '/p/x/scoring');
+    expect(screen.getByRole('link', { name: '아이디어 다듬으러 가기' })).toHaveAttribute('href', '/p/x/refine');
   });
 
   test('아직 조사하지 않았으면 후보 화면으로 안내한다', async () => {

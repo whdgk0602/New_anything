@@ -271,6 +271,21 @@ li:nth-child(4n+4) > .found .found-icon { background: #fbe3e0; }
 .differentiation { padding: 16px 18px; border-radius: var(--radius-m); background: var(--fill); }
 .differentiation h3 { font-size: var(--text-small); font-weight: 600; color: var(--sub); }
 
+/* 다듬기 */
+.refine { gap: 20px; }
+.refine-kinds { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.refine-kinds legend { padding: 0; margin-bottom: 10px; }
+.refine-ask { display: flex; flex-direction: column; gap: 20px; }
+.refine-ask .field > span { font-size: var(--text-small); }
+.refine-ask .btn { align-self: flex-start; }
+.refine-kinds .pick span { text-align: center; line-height: 1.35; }
+.refine > .variants { display: flex; flex-direction: column; gap: 14px; margin: 0; }
+.variants > li { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 20px; border-radius: var(--radius-m); background: var(--fill); }
+.variants h3 { font-size: 18px; font-weight: 700; }
+.variants .confirm { width: 100%; padding: 16px 18px; border-radius: var(--radius-m); }
+.checks li { position: relative; padding-left: 14px; }
+.checks li::before { content: '·'; position: absolute; left: 2px; }
+
 /* 실제 반응 모으기 */
 .survey-panel { display: flex; flex-direction: column; gap: 20px; padding: 28px; border-radius: var(--radius-l); background: var(--sky); }
 .survey-panel .sub { color: #505866; }

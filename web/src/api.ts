@@ -1,4 +1,4 @@
-import type { Brief, CriterionScores, Profile, ProjectSummary, ProjectView, PublicSurvey, ResponseBody, Weights } from '@idea/shared';
+import type { Brief, CriterionScores, Profile, ProjectSummary, ProjectView, PublicSurvey, RefineKind, ResponseBody, Weights } from '@idea/shared';
 
 /** 서버가 돌려준 오류. message는 화면에 그대로 보여줄 한국어 문구다. */
 export class ApiFailure extends Error {
@@ -38,6 +38,12 @@ export const setInterested = (candidateId: string, interested: boolean) =>
   request<ProjectView>('PATCH', `/candidates/${candidateId}`, { interested });
 /** 관심 후보 중 아직 조사하지 않은 것을 한꺼번에 조사한다. */
 export const runResearch = (id: string) => request<ProjectView>('POST', `/projects/${id}/research`);
+// 다듬기
+export const createVariants = (candidateId: string, body: { kind: RefineKind; withId?: string; note: string }) =>
+  request<ProjectView>('POST', `/candidates/${candidateId}/variants`, body);
+export const applyVariant = (candidateId: string, index: number) => request<ProjectView>('POST', `/candidates/${candidateId}/refine`, { index });
+export const undoRefine = (candidateId: string) => request<ProjectView>('POST', `/candidates/${candidateId}/refine/undo`);
+
 export const saveScores = (id: string, body: { weights: Weights; scores: Record<string, CriterionScores> }) =>
   request<ProjectView & { ranking: Ranking }>('PUT', `/projects/${id}/scores`, body);
 export const chooseFinal = (id: string, candidateId: string) => request<ProjectView>('POST', `/projects/${id}/final`, { candidateId });

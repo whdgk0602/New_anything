@@ -22,11 +22,11 @@ const survey = (over: Partial<SurveyView> = {}): SurveyView => ({
 });
 const view = (s: SurveyView | null): ProjectView => ({ ...emptyProjectView, step: 'research', candidates: [cand('a'), cand('b')], survey: s });
 
-describe('응답 링크 패널 (조사 결과 화면)', () => {
+describe('응답 링크 패널 (다듬기 화면)', () => {
   test('링크가 없으면 만들기 버튼과 안내, 누르면 주소와 응답 수가 보인다', async () => {
     vi.mocked(api.getProject).mockResolvedValue(view(null));
     vi.mocked(api.createSurvey).mockResolvedValue(view(survey()));
-    const { user } = renderAt('/p/x/research');
+    const { user } = renderAt('/p/x/refine');
     expect(await screen.findByText(/건너뛰어도 끝까지 진행할 수 있어요/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '응답 링크 만들기' }));
     expect(api.createSurvey).toHaveBeenCalledWith('x');
@@ -36,7 +36,7 @@ describe('응답 링크 패널 (조사 결과 화면)', () => {
 
   test('링크 복사를 누르면 클립보드에 주소가 들어가고 "복사했어요"', async () => {
     vi.mocked(api.getProject).mockResolvedValue(view(survey({ respondents: 4 })));
-    const { user } = renderAt('/p/x/research');
+    const { user } = renderAt('/p/x/refine');
     expect(await screen.findByText('응답 4명')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '링크 복사' }));
     expect(await navigator.clipboard.readText()).toBe(`${location.origin}/v/s1`);
@@ -46,7 +46,7 @@ describe('응답 링크 패널 (조사 결과 화면)', () => {
   test('마감을 누르면 closeSurvey를 부르고 마감 문구가 보인다', async () => {
     vi.mocked(api.getProject).mockResolvedValue(view(survey()));
     vi.mocked(api.closeSurvey).mockResolvedValue(view(survey({ closed: true })));
-    const { user } = renderAt('/p/x/research');
+    const { user } = renderAt('/p/x/refine');
     await user.click(await screen.findByRole('button', { name: '응답 받기 마감' }));
     expect(api.closeSurvey).toHaveBeenCalledWith('x');
     expect(await screen.findByText('응답을 마감했어요')).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe('응답 링크 패널 (조사 결과 화면)', () => {
   test('링크 만들기가 실패하면 서버 문구를 보여준다', async () => {
     vi.mocked(api.getProject).mockResolvedValue(view(null));
     vi.mocked(api.createSurvey).mockRejectedValue(new ApiFailure(400, 'RESEARCH_REQUIRED', '먼저 비슷한 서비스를 찾아 주세요.'));
-    const { user } = renderAt('/p/x/research');
+    const { user } = renderAt('/p/x/refine');
     await user.click(await screen.findByRole('button', { name: '응답 링크 만들기' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('먼저 비슷한 서비스를 찾아 주세요.');
   });

@@ -23,6 +23,21 @@ export type Profile = {
 export type Competitor = { name: string; url: string; summary: string };
 export type Research = { competitors: Competitor[]; differentiation: string; searchedAt: string };
 
+/** 다듬는 방법: 대상 좁히기, 방식 바꾸기, 다른 후보와 합치기 */
+export type RefineKind = 'narrow' | 'change' | 'merge';
+/** AI가 낸 변형안. checks는 만들기 전에 직접 확인할 것(AI의 추측) */
+export type Variant = { title: string; problem: string; target: string; change: string; checks: string[] };
+/** 아직 고르지 않은 변형안. withId는 합칠 상대 후보 */
+export type Variants = { kind: RefineKind; withId: string | null; items: Variant[] };
+/** 다듬은 기록. 되돌릴 수 있게 맨 처음 내용을 함께 둔다. */
+export type Refinement = {
+  original: { title: string; problem: string; target: string; research: Research };
+  kind: RefineKind;
+  change: string;
+  checks: string[];
+  merged: { id: string; title: string }[];
+};
+
 export type Candidate = {
   id: string;
   projectId: string;
@@ -33,6 +48,9 @@ export type Candidate = {
   shortlisted: boolean;
   scores: CriterionScores | null;
   research: Research | null;
+  /** 다듬지 않았으면 없다. */
+  refinement?: Refinement | null;
+  variants?: Variants | null;
 };
 
 export type ValidationStatus = 'not_conducted' | 'conducted';
@@ -52,7 +70,7 @@ export type Brief = {
   };
 };
 
-export type ProjectStep = 'profile' | 'candidates' | 'research' | 'scoring' | 'brief';
+export type ProjectStep = 'profile' | 'candidates' | 'research' | 'refine' | 'scoring' | 'brief';
 
 export type Project = {
   id: string;

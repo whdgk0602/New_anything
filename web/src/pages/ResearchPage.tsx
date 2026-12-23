@@ -4,7 +4,6 @@ import { COPY, type ProjectView } from '@idea/shared';
 import { getProject } from '../api';
 import { Empty } from '../components/Empty';
 import { ErrorBox } from '../components/ErrorBox';
-import { SurveyPanel } from '../components/SurveyPanel';
 
 export function ResearchPage() {
   const { id = '' } = useParams();
@@ -40,6 +39,7 @@ export function ResearchPage() {
             {researched.map(c => (
               <section key={c.id} className="tile group" aria-labelledby={`r-${c.id}`}>
                 <h2 id={`r-${c.id}`} className="h2">{c.title}</h2>
+                {c.refinement && <p className="small sub">처음 아이디어({c.refinement.original.title})로 찾은 결과예요.</p>}
                 {c.research!.competitors.length === 0 ? (
                   <p className="sub">{COPY.noCompetitors}</p>
                 ) : (
@@ -74,9 +74,8 @@ export function ResearchPage() {
               </section>
             ))}
           </div>
-          <SurveyPanel view={view} onChange={setView} />
-          <Link className="btn btn-primary btn-wide btn-lg" to={`/p/${id}/scoring`}>
-            점수 매기러 가기
+          <Link className="btn btn-primary btn-wide btn-lg" to={`/p/${id}/refine`}>
+            아이디어 다듬으러 가기
           </Link>
         </>
       )}

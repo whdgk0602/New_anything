@@ -119,6 +119,7 @@ export function BriefPage() {
     );
   }
 
+  const refined = view.candidates.find(c => c.id === view.finalCandidateId)?.refinement;
   const longSchedule = brief.schedule.length > LONG_SCHEDULE;
   const set = (key: keyof Draft, value: string) => setDraft(d => (d ? { ...d, [key]: value } : d));
 
@@ -264,6 +265,7 @@ export function BriefPage() {
             <div className="wide">
               <dt>근거</dt>
               <dd>
+                {refined && <p className="validation-source">다듬기 전 아이디어({refined.original.title})로 찾은 결과예요.</p>}
                 {brief.evidence.competitors.length === 0 ? (
                   <p className="sub">{COPY.noCompetitors}</p>
                 ) : (

@@ -1,13 +1,14 @@
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
-import { COPY, type ProjectView } from '@idea/shared';
-import { closeSurvey, createProject, createSurvey, deleteSurvey, getCandidateOwner, getProject, listProjects, replaceCandidates, updateCandidate, updateProject } from '../db/repo';
+import { COPY, type Candidate, type ProjectView } from '@idea/shared';
+import { clearShortlist, closeSurvey, createProject, createSurvey, deleteSurvey, getCandidateOwner, getProject, listProjects, replaceCandidates, updateCandidate, updateProject } from '../db/repo';
 import { ApiError } from '../errors';
 import type { DB } from '../db/db';
 import type { LlmClient } from '../llm/client';
 import type { SearchProvider } from '../search/client';
 import { generateCandidates, profileSchema } from '../flow/candidates';
 import { researchCandidates } from '../flow/research';
+import { applyBodySchema, generateVariants, refineCandidate, variantsBodySchema } from '../flow/refine';
 import { pickShortlist, rankCandidates, scoresBodySchema } from '../flow/scoring';
 import { briefDraftSchema, generateBrief } from '../flow/brief';
 import { ensureSession } from '../session';
@@ -115,6 +116,69 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
       }
     }
     await updateProject(db, project.id, { step: 'research' });
+    res.json(await view(req, project.id));
+  });
+
+  // ---- 다듬기 ----
+
+  /** 다듬을 수 있는 내 후보를 읽는다. 응답 링크가 있으면 응답자가 본 내용과 달라지므로 막는다. */
+  async function loadRefinable(req: Request): Promise<{ project: ProjectView; candidate: Candidate }> {
+    const cid = String(req.params.candidateId);
+    const owner = await getCandidateOwner(db, cid);
+    if (!owner || owner.sessionId !== req.sessionId) throw notFound();
+    const project = await view(req, owner.projectId);
+    const candidate = project.candidates.find(c => c.id === cid);
+    if (!candidate) throw notFound();
+    if (project.survey) throw new ApiError(409, 'SURVEY_LOCKED', '응답 링크를 만든 뒤에는 바꿀 수 없어요. 응답한 사람이 본 아이디어와 달라지기 때문이에요.');
+    if (!candidate.interested || !candidate.research) throw new ApiError(400, 'RESEARCH_REQUIRED', '먼저 비슷한 서비스를 찾아 주세요.');
+    return { project, candidate };
+  }
+
+  /** 합칠 상대. 합친 뒤에도 비교할 후보가 2개 이상 남아야 한다. */
+  function findPartner(project: ProjectView, candidate: Candidate, withId: string | null | undefined): Candidate {
+    const interested = project.candidates.filter(c => c.interested);
+    const partner = interested.find(c => c.id === withId && c.id !== candidate.id && c.research);
+    if (!partner) throw new ApiError(400, 'PARTNER_REQUIRED', '합칠 후보를 다시 골라 주세요.');
+    if (interested.length < 3) throw new ApiError(400, 'TOO_FEW_TO_MERGE', '합치기는 고른 후보가 3개 이상일 때 할 수 있어요.');
+    return partner;
+  }
+
+  router.post('/candidates/:candidateId/variants', aiLimit, async (req, res) => {
+    const { project, candidate } = await loadRefinable(req);
+    const { kind, withId, note } = parseBody(variantsBodySchema, req.body, 'INVALID_BODY');
+    const partner = kind === 'merge' ? findPartner(project, candidate, withId) : null;
+    const items = await generateVariants({ candidate, partner, kind, note, profile: project.profile }, llm);
+    await updateCandidate(db, candidate.id, { variants: { kind, withId: partner?.id ?? null, items } });
+    // 변형안을 받기만 할 때는 점수나 기획서를 건드리지 않는다. 뒤 단계에 있던 기록을 앞으로 돌리지도 않는다.
+    if (project.step === 'research') await updateProject(db, project.id, { step: 'refine' });
+    res.json(await view(req, project.id));
+  });
+
+  /** 후보 내용이 바뀌면 그 후보의 점수와, 이전 점수로 내린 최종 선택과 기획서를 비운다. */
+  async function saveRefined(project: ProjectView, candidate: Candidate, patch: Parameters<typeof updateCandidate>[2], partners: { id: string; interested: boolean }[]) {
+    await db.transaction(async tx => {
+      await clearShortlist(tx, project.id);
+      await updateCandidate(tx, candidate.id, { ...patch, variants: null, scores: null });
+      for (const p of partners) await updateCandidate(tx, p.id, { interested: p.interested });
+      await updateProject(tx, project.id, { step: 'refine', finalCandidateId: null, brief: null });
+    });
+  }
+
+  router.post('/candidates/:candidateId/refine', async (req, res) => {
+    const { project, candidate } = await loadRefinable(req);
+    const { index } = parseBody(applyBodySchema, req.body, 'INVALID_BODY');
+    const { variants } = candidate;
+    if (!variants) throw new ApiError(400, 'VARIANTS_REQUIRED', '먼저 변형안을 받아 주세요.');
+    const partner = variants.kind === 'merge' ? findPartner(project, candidate, variants.withId) : null;
+    await saveRefined(project, candidate, refineCandidate(candidate, partner, variants.kind, variants.items[index]), partner ? [{ id: partner.id, interested: false }] : []);
+    res.json(await view(req, project.id));
+  });
+
+  router.post('/candidates/:candidateId/refine/undo', async (req, res) => {
+    const { project, candidate } = await loadRefinable(req);
+    if (!candidate.refinement) throw new ApiError(400, 'NOT_REFINED', '아직 바꾸지 않은 아이디어예요.');
+    const { original, merged } = candidate.refinement;
+    await saveRefined(project, candidate, { ...original, refinement: null }, merged.map(m => ({ id: m.id, interested: true })));
     res.json(await view(req, project.id));
   });
 

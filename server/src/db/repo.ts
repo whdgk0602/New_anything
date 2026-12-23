@@ -17,6 +17,7 @@ type ProjectRow = {
 type CandidateRow = {
   id: string; project_id: string; title: string; problem: string; target: string;
   interested: boolean; shortlisted: boolean; scores_json: Candidate['scores']; research_json: Candidate['research'];
+  refinement_json: Candidate['refinement']; variants_json: Candidate['variants'];
 };
 
 function toProject(r: ProjectRow): Project {
@@ -43,6 +44,8 @@ function toCandidate(r: CandidateRow): Candidate {
     shortlisted: r.shortlisted,
     scores: r.scores_json,
     research: r.research_json,
+    refinement: r.refinement_json,
+    variants: r.variants_json,
   };
 }
 
@@ -141,18 +144,26 @@ export async function replaceCandidates(q: Queryable, projectId: string, drafts:
 export async function updateCandidate(
   q: Queryable,
   id: string,
-  patch: Partial<Pick<Candidate, 'interested' | 'shortlisted' | 'scores' | 'research'>>,
+  patch: Partial<Pick<Candidate, 'title' | 'problem' | 'target' | 'interested' | 'shortlisted' | 'scores' | 'research' | 'refinement' | 'variants'>>,
 ): Promise<void> {
   const sets: string[] = [];
   const values: unknown[] = [];
   const set = (col: string, v: unknown) => { values.push(v); sets.push(`${col} = $${values.length}`); };
+  for (const key of ['title', 'problem', 'target'] as const) if (patch[key] !== undefined) set(key, patch[key]);
   if ('interested' in patch) set('interested', !!patch.interested);
   if ('shortlisted' in patch) set('shortlisted', !!patch.shortlisted);
   if ('scores' in patch) set('scores_json', json(patch.scores));
   if ('research' in patch) set('research_json', json(patch.research));
+  if ('refinement' in patch) set('refinement_json', json(patch.refinement));
+  if ('variants' in patch) set('variants_json', json(patch.variants));
   if (sets.length === 0) return;
   values.push(id);
   await q.query(`UPDATE candidates SET ${sets.join(', ')} WHERE id = $${values.length}`, values);
+}
+
+/** 후보 내용이 바뀌면 이전 순위로 정한 상위 표시는 맞지 않는다. */
+export async function clearShortlist(q: Queryable, projectId: string): Promise<void> {
+  await q.query('UPDATE candidates SET shortlisted = false WHERE project_id = $1', [projectId]);
 }
 
 export async function getCandidateOwner(q: Queryable, candidateId: string): Promise<{ projectId: string; sessionId: string } | null> {

@@ -237,9 +237,11 @@ export function ScoringPage() {
         </>
       )}
       <ErrorBox error={error} />
-      <div className="stack medium">
-        <SurveyPanel view={view} onChange={setView} />
-      </div>
+      {view.survey && (
+        <div className="stack medium">
+          <SurveyPanel view={view} onChange={setView} />
+        </div>
+      )}
     </section>
   );
 }

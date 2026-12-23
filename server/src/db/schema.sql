@@ -28,6 +28,10 @@ CREATE TABLE IF NOT EXISTS candidates (
   research_json JSONB
 );
 
+-- 다듬기 단계에서 더한 칸. 이미 만들어진 표에도 붙도록 따로 더한다.
+ALTER TABLE candidates ADD COLUMN IF NOT EXISTS refinement_json JSONB;
+ALTER TABLE candidates ADD COLUMN IF NOT EXISTS variants_json JSONB;
+
 CREATE INDEX IF NOT EXISTS idx_candidates_project ON candidates(project_id, position);
 
 -- 수요 검증 링크. 프로젝트마다 하나이고, 만들 때의 관심 후보 목록을 고정해 둔다.
