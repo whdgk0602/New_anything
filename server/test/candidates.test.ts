@@ -56,8 +56,8 @@ test('프로필 없이 후보를 생성하면 400', async () => {
   expect(res.body).toEqual({ code: 'PROFILE_REQUIRED', message: '먼저 질문에 답해 주세요.' });
 });
 
-test('LLM이 후보 4개만 주면 저장하지 않고 503', async () => {
-  const { agent, id } = await withProfile([{ candidates: drafts(4) }]);
+test('LLM이 후보 2개만 주면 저장하지 않고 503', async () => {
+  const { agent, id } = await withProfile([{ candidates: drafts(2) }]);
   const res = await agent.post(`/api/projects/${id}/candidates/generate`);
   expect(res.status).toBe(503);
   expect(res.body.message).toBe('AI 응답이 지연되고 있어요. 잠시 후 다시 시도해 주세요.');
@@ -123,9 +123,17 @@ describe('해보고 싶은 것', () => {
     expect((await agent.get('/api/projects')).body[0].title).toBe('러닝 기록으로 뭔가 만들기');
   });
 
-  test('적은 내용을 반영한 후보가 하나도 없으면 올바른 답으로 보지 않는다', async () => {
-    const { res } = await generateWith(onlyWish, [{ candidates: drafts(5) }]);
-    expect(res.status).toBe(503);
+  test('반영한 후보를 표시하지 않았거나 개수가 어긋나도 받은 후보는 준다', async () => {
+    const few = await generateWith(onlyWish, [{ candidates: drafts(3).map(d => ({ ...d, fromWish: 'yes' })) }]);
+    expect(few.res.body.candidates).toHaveLength(3);
+    const many = await generateWith(onlyWish, [{ candidates: drafts(12) }]);
+    expect(many.res.body.candidates).toHaveLength(10);
+  });
+
+  test('확인할 것을 함께 저장한다', async () => {
+    const { res } = await generateWith(onlyWish, [{ candidates: drafts(5).map((d, i) => (i === 0 ? { ...d, checks: ['', '가', '나', '다'] } : d)) }]);
+    expect(res.body.candidates[0].checks).toEqual(['가', '나']);
+    expect(res.body.candidates[1].checks).toEqual([]);
   });
 
   test('1000자를 넘으면 400', async () => {

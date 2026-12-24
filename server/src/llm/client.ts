@@ -65,7 +65,9 @@ export function createOpenRouterClient(o: {
       const data = JSON.parse(res.text) as { choices?: { message?: { content?: string } }[] };
       const content = data.choices?.[0]?.message?.content ?? '';
       const parsed = schema.safeParse(extractJson(content));
-      return parsed.success ? { ok: true, value: parsed.data } : { ok: false, retrySameModel: true, reason: FORMAT_ERROR };
+      if (parsed.success) return { ok: true, value: parsed.data };
+      const { path, message } = parsed.error.issues[0];
+      return { ok: false, retrySameModel: true, reason: `${FORMAT_ERROR} (${path.join('.')}: ${message})` };
     } catch {
       return { ok: false, retrySameModel: true, reason: FORMAT_ERROR }; // 깨진 JSON
     }

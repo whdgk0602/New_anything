@@ -3,7 +3,18 @@ import type { Candidate, Competitor, Research } from '@idea/shared';
 import type { LlmClient } from '../llm/client';
 import type { SearchProvider, SearchResult } from '../search/client';
 
-const SEARCH_LIMIT = 6;
+/** 기사와 블로그 글을 빼고도 남도록 넉넉히 받는다. 검색 비용은 개수와 상관없이 같다. */
+const SEARCH_LIMIT = 10;
+
+const ARTICLE_HOST = /(^|\.)(tistory\.com|brunch\.co\.kr|velog\.io|medium\.com|youtube\.com|youtu\.be|namu\.wiki|wikipedia\.org|instagram\.com|facebook\.com|threads\.(com|net)|reddit\.com|dcinside\.com|cafe\.naver\.com|post\.naver\.com|kin\.naver\.com)$|^(m\.)?(blog|news)\./i;
+const ARTICLE_PATH = /\/(news|articles?|articleview|blog|posts?)(\/|\.|$)/i;
+
+/** 서비스가 아니라 서비스를 설명하는 글(기사, 블로그, 영상, 백과)인지 주소로 판단한다. AI에게 맡기면 자주 섞여 나온다. */
+export function isArticle(url: string): boolean {
+  if (!URL.canParse(url)) return true;
+  const { hostname, pathname } = new URL(url);
+  return ARTICLE_HOST.test(hostname) || ARTICLE_PATH.test(pathname);
+}
 
 /** 물어본 후보 번호가 모두 있어야 올바른 답이다. 하나라도 빠지면 형식 오류로 보고 다시 묻는다. */
 const answerSchema = (nos: number[]) =>
@@ -20,7 +31,7 @@ const answerSchema = (nos: number[]) =>
 const SYSTEM_PROMPT = `너는 서비스 기획자다. 반드시 한국어로 답한다.
 사용자의 프로젝트 후보와 후보마다의 웹 검색 결과가 주어진다. 후보마다 따로 판단한다.
 규칙:
-- 그 후보의 검색 결과 중에서 이 후보와 실제로 비슷한 서비스만 고른다. 관련 없는 결과(뉴스, 블로그 글 등)는 고르지 않는다.
+- 그 후보의 검색 결과 중에서 이 후보와 실제로 비슷한 서비스의 페이지만 고른다. 서비스를 소개하거나 추천하는 글(뉴스, 블로그, 모음 글)과 관련 없는 결과는 고르지 않는다.
 - 검색 결과에 없는 서비스를 만들지 않는다. url은 검색 결과의 url을 그대로 쓴다.
 - summary는 그 서비스가 무엇을 하는지 한 문장으로 쓴다.
 - differentiation은 이 후보가 기존 서비스와 다를 수 있는 지점을 1~3문장으로 쓴다. 비슷한 서비스가 없으면 빈 문자열로 둔다.
@@ -40,7 +51,7 @@ export async function researchCandidates(
   const found = await Promise.all(candidates.map(async (c, i) => ({
     no: i + 1,
     candidate: { title: c.title, problem: c.problem, target: c.target },
-    results: await deps.search.search(`${c.title} ${c.problem} 서비스 앱`, SEARCH_LIMIT),
+    results: (await deps.search.search(`${c.title} ${c.problem} 서비스 앱`, SEARCH_LIMIT)).filter(r => !isArticle(r.url)),
   })));
 
   const asked = found.filter(f => f.results.length > 0); // 검색 결과가 없으면 판단할 것도 없다

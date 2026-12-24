@@ -5,12 +5,14 @@ import { emptyProjectView, renderAt } from './utils';
 
 vi.mock('../src/api', async importOriginal => {
   const actual = await importOriginal<typeof import('../src/api')>();
-  return { ...actual, getProject: vi.fn(), saveProfile: vi.fn(), generateCandidates: vi.fn(), createProject: vi.fn(), listProjects: vi.fn() };
+  return { ...actual, getProject: vi.fn(), saveProfile: vi.fn(), generateCandidates: vi.fn(), createProject: vi.fn(), listProjects: vi.fn(), getTopics: vi.fn(), logTopic: vi.fn() };
 });
 
 beforeEach(() => {
   vi.mocked(api.getProject).mockResolvedValue(emptyProjectView);
   vi.mocked(api.listProjects).mockResolvedValue([]);
+  vi.mocked(api.getTopics).mockResolvedValue(null);
+  vi.mocked(api.logTopic).mockReset().mockResolvedValue({ ok: true });
 });
 
 const Q1 = '최근 한 달 동안 귀찮았던 일은?';
@@ -121,4 +123,24 @@ test('첫 화면에서 하던 기록을 단계에 맞는 화면으로 이어서 
   expect(within(nav).getAllByRole('link')).toHaveLength(3);
   await user.click(within(nav).getByRole('button', { name: '1개 더 보기' }));
   expect(within(nav).getAllByRole('link')).toHaveLength(4);
+});
+
+test('요즘 관심 분야를 누르면 관심 칸에 이어 적고 불편을 묻는다', async () => {
+  vi.mocked(api.getTopics).mockResolvedValue({ week: '2026-12-21', topics: [{ name: '러닝', url: 'https://a.com' }, { name: '필사', url: 'https://b.com' }] });
+  const { user } = renderAt('/p/x/profile');
+  const box = within(await screen.findByRole('group', { name: '요즘 관심이 많은 분야' }));
+  await user.click(box.getByRole('button', { name: '러닝' }));
+  await user.click(box.getByRole('button', { name: '필사' }));
+  await user.click(box.getByRole('button', { name: '러닝' }));
+  expect(screen.getByLabelText('요즘 관심 있는 분야나 취미는?')).toHaveValue('러닝, 필사');
+  expect(box.getByRole('status')).toHaveTextContent('"러닝"에서 불편했던 적이 있나요?');
+  expect(box.getByRole('link', { name: '필사' })).toHaveAttribute('href', 'https://b.com');
+  expect(api.logTopic).toHaveBeenCalledWith('x');
+});
+
+test('분야를 받지 못하면 칸을 보이지 않는다', async () => {
+  vi.mocked(api.getTopics).mockRejectedValue(new ApiFailure(503, 'X', 'x'));
+  renderAt('/p/x/profile');
+  await screen.findByLabelText(Q1);
+  expect(screen.queryByRole('group', { name: '요즘 관심이 많은 분야' })).not.toBeInTheDocument();
 });

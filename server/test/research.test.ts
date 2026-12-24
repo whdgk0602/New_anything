@@ -1,6 +1,6 @@
 import type { Candidate } from '@idea/shared';
 import { fakeLlm, fakeSearch, researchReply, testApp } from './helpers';
-import { researchCandidates } from '../src/flow/research';
+import { isArticle, researchCandidates } from '../src/flow/research';
 import { createTavilySearch } from '../src/search/client';
 import { ApiError, LlmUnavailableError } from '../src/errors';
 
@@ -42,6 +42,11 @@ describe('researchCandidates', () => {
     ], differentiation: 'd' }])]);
     const r = await researchOne(cand, { llm, search });
     expect(r.competitors.map(c => c.url)).toEqual(['HTTPS://ok.com']);
+  });
+
+  test('기사, 블로그, 영상은 AI에 보내기 전에 뺀다', async () => {
+    const urls = ['https://a.com', 'https://a.tistory.com/1', 'https://m.blog.naver.com/x', 'https://www.dailian.co.kr/news/view/1', 'https://x.com/news/articleView.html?idxno=1', 'https://youtu.be/1', 'https://newsletter.kr', 'https://play.google.com/store/apps/details?id=a'];
+    expect(urls.filter(u => !isArticle(u))).toEqual(['https://a.com', 'https://newsletter.kr', 'https://play.google.com/store/apps/details?id=a']);
   });
 
   test('같은 URL을 두 번 주면 한 번만 남긴다', async () => {

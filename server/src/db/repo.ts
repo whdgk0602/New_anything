@@ -4,7 +4,7 @@ import { DEFAULT_WEIGHTS, type Candidate, type DemandAnswer, type Project, type 
 import type { Queryable } from './db';
 import { computeDemand } from '../flow/demand';
 
-type CandidateDraft = { title: string; problem: string; target: string };
+type CandidateDraft = Pick<Candidate, 'title' | 'problem' | 'target' | 'checks'>;
 
 const now = () => new Date().toISOString();
 /** JSONB 컬럼에 넣을 값. 드라이버가 문자열을 JSONB로 바꿔 저장하고, 읽을 때는 객체로 돌려준다. */
@@ -17,7 +17,7 @@ type ProjectRow = {
 type CandidateRow = {
   id: string; project_id: string; title: string; problem: string; target: string;
   interested: boolean; shortlisted: boolean; scores_json: Candidate['scores']; research_json: Candidate['research'];
-  refinement_json: Candidate['refinement']; variants_json: Candidate['variants'];
+  refinement_json: Candidate['refinement']; variants_json: Candidate['variants']; checks_json: string[] | null;
 };
 
 function toProject(r: ProjectRow): Project {
@@ -47,6 +47,7 @@ function toCandidate(r: CandidateRow): Candidate {
     research: r.research_json,
     refinement: r.refinement_json,
     variants: r.variants_json,
+    checks: r.checks_json,
   };
 }
 
@@ -136,8 +137,8 @@ export async function replaceCandidates(q: Queryable, projectId: string, drafts:
   await q.query('DELETE FROM candidates WHERE project_id = $1', [projectId]);
   for (const [i, d] of drafts.entries()) {
     await q.query(
-      'INSERT INTO candidates (id, project_id, position, title, problem, target) VALUES ($1, $2, $3, $4, $5, $6)',
-      [randomUUID(), projectId, i, d.title, d.problem, d.target],
+      'INSERT INTO candidates (id, project_id, position, title, problem, target, checks_json) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [randomUUID(), projectId, i, d.title, d.problem, d.target, json(d.checks ?? [])],
     );
   }
   return listCandidates(q, projectId);

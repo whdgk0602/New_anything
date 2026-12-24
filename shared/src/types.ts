@@ -48,6 +48,8 @@ export type Candidate = {
   shortlisted: boolean;
   scores: CriterionScores | null;
   research: Research | null;
+  /** 만들기 전에 확인할 것(AI가 짚은 것). 다듬은 후보는 refinement.checks를 쓴다. */
+  checks?: string[] | null;
   /** 다듬지 않았으면 없다. */
   refinement?: Refinement | null;
   variants?: Variants | null;
@@ -124,3 +126,6 @@ export type ProjectView = Project & { candidates: Candidate[]; survey: SurveyVie
 
 /** 첫 화면 "이어서 하기"에 보여줄 기록 하나 */
 export type ProjectSummary = { id: string; step: ProjectStep; title: string; respondents: number };
+
+/** 요즘 관심이 많은 분야. week는 그 주 월요일(YYYY-MM-DD). */
+export type WeeklyTopics = { week: string; topics: { name: string; url: string }[] };

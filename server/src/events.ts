@@ -1,7 +1,7 @@
 import type { RequestHandler } from 'express';
 import type { DB } from './db/db';
 
-export type EventKind = 'profile' | 'candidates' | 'research' | 'variants' | 'refine' | 'survey' | 'scores' | 'final' | 'brief';
+export type EventKind = 'topic' | 'profile' | 'candidates' | 'research' | 'variants' | 'refine' | 'survey' | 'scores' | 'final' | 'brief';
 
 /**
  * 어느 단계까지 갔고, 얼마나 걸렸고, 왜 실패했는지 남긴다. 사용자가 적은 내용은 남기지 않는다.

@@ -29,8 +29,8 @@ test('단계, 결과, 걸린 시간을 남기고, 정리용 SQL이 사람 수와
   const sql = readFileSync(new URL('../../docs/planning/student-test.sql', import.meta.url), 'utf8');
   const [funnel, reasons] = sql.split(/;\s*$/m).filter(q => q.trim());
   const steps = await db.query<Record<string, unknown>>(funnel);
-  expect(steps).toHaveLength(10);
-  expect(steps.slice(0, 4).map(r => r['사람 수'])).toEqual([1, 1, 1, 0]);
+  expect(steps).toHaveLength(11);
+  expect(steps.slice(0, 5).map(r => r['사람 수'])).toEqual([1, 1, 0, 1, 0]);
   expect((await db.query<Record<string, unknown>>(reasons)).map(r => [r['단계'], r.code, r['횟수']])).toEqual([
     ['candidates', null, 1], ['candidates', 'AI_DAILY_LIMIT', 1], ['profile', null, 1],
   ]);

@@ -12,6 +12,7 @@ import { applyBodySchema, generateVariants, refineCandidate, variantsBodySchema 
 import { pickShortlist, rankCandidates, scoresBodySchema } from '../flow/scoring';
 import { briefDraftSchema, generateBrief } from '../flow/brief';
 import { makeDecision, reasonSchema } from '../flow/decision';
+import { createWeeklyTopics } from '../flow/topics';
 import { track } from '../events';
 import { ensureSession } from '../session';
 
@@ -46,6 +47,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
   const { aiLimit, secureCookies } = opts;
   const { db, llm, search } = deps;
   const router = Router();
+  const weeklyTopics = createWeeklyTopics(deps);
   /** 조사가 진행 중인 프로젝트. 같은 프로젝트를 동시에 조사해 무료 한도를 두 번 쓰지 않게 막는다. */
   const researching = new Set<string>();
 
@@ -69,6 +71,16 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
 
   router.get('/projects/:id', async (req, res) => {
     res.json(await loadProject(req));
+  });
+
+  router.get('/topics', async (_req, res) => {
+    res.json(await weeklyTopics());
+  });
+
+  // 분야를 눌렀다는 사실만 남긴다(track). 테스트에서 이 칸이 도움이 됐는지 보려는 것이다.
+  router.post('/projects/:id/topic', track(db, 'topic'), async (req, res) => {
+    await loadProject(req);
+    res.json({ ok: true });
   });
 
   router.put('/projects/:id/profile', track(db, 'profile'), async (req, res) => {

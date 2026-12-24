@@ -10,9 +10,9 @@ WITH p AS (
   SELECT e.kind, p.session_id FROM events e JOIN p ON p.id = e.project_id WHERE e.status < 400
 )
 SELECT s.label AS "단계", count(DISTINCT done.session_id)::int AS "사람 수"
-FROM (VALUES (1, 'start', '시작'), (2, 'profile', '질문 답하기'), (3, 'candidates', '후보 받기'), (4, 'research', '비슷한 서비스 찾기'),
-             (5, 'variants', '변형안 받기 (선택)'), (6, 'refine', '변형안 적용 (선택)'), (7, 'survey', '응답 링크 만들기 (선택)'),
-             (8, 'scores', '점수 매기기'), (9, 'final', '최종 선택'), (10, 'brief', '기획서')) AS s(no, kind, label)
+FROM (VALUES (1, 'start', '시작'), (2, 'profile', '질문 답하기'), (3, 'topic', '분야 추천 누르기 (선택)'), (4, 'candidates', '후보 받기'),
+             (5, 'research', '비슷한 서비스 찾기'), (6, 'variants', '변형안 받기 (선택)'), (7, 'refine', '변형안 적용 (선택)'),
+             (8, 'survey', '응답 링크 만들기 (선택)'), (9, 'scores', '점수 매기기'), (10, 'final', '최종 선택'), (11, 'brief', '기획서')) AS s(no, kind, label)
 LEFT JOIN done ON done.kind = s.kind
 GROUP BY s.no, s.label
 ORDER BY s.no;

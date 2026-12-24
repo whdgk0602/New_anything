@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { QUESTIONS, type Constraints, type Profile, type ProjectView, type QuestionKey } from '@idea/shared';
-import { generateCandidates, getProject, saveProfile } from '../api';
+import { generateCandidates, getProject, logTopic, saveProfile } from '../api';
 import { ConfirmBox, RegenerateWarning } from '../components/ConfirmBox';
 import { ErrorBox } from '../components/ErrorBox';
+import { TopicPicker } from '../components/TopicPicker';
 import { Spinner, Working } from '../components/Working';
 
 type Form = {
@@ -73,6 +74,13 @@ export function ProfilePage() {
 
   const setAnswer = (key: QuestionKey, value: string) => setForm(f => ({ ...f, answers: { ...f.answers, [key]: value } }));
 
+  /** 고른 분야를 관심 칸에 이어 적는다. 이미 있으면 그대로 둔다. */
+  function pickTopic(name: string) {
+    const now = form.answers.interests.trim();
+    if (!now.includes(name)) setAnswer('interests', now ? `${now}, ${name}` : name);
+    logTopic(id).catch(() => {}); // 기록일 뿐이라 실패해도 알리지 않는다
+  }
+
   // 이미 받은 후보가 있으면 새 후보로 바뀌므로 먼저 묻는다.
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -126,6 +134,7 @@ export function ProfilePage() {
             <textarea className="input" rows={2} placeholder={q.example} value={form.answers[q.key]} disabled={busy} onChange={e => setAnswer(q.key, e.target.value)} />
           </label>
         ))}
+        <TopicPicker disabled={busy} onPick={pickTopic} />
         <label className="field">
           <span>해본 프로젝트나 경험</span>
           <textarea className="input" rows={2} placeholder="예: 수업에서 게시판을 만들어 봤어요. 카페 알바를 1년 했어요." value={form.experience} disabled={busy} onChange={e => setForm({ ...form, experience: e.target.value })} />

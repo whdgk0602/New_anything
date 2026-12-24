@@ -136,6 +136,7 @@ function RefineCard(props: {
         <p className="small sub">쓸 사람: {c.target}</p>
       </div>
 
+      {!c.refinement && <Checks items={c.checks ?? []} />}
       {c.refinement && (
         <div className="differentiation">
           <h3>처음 아이디어: {c.refinement.original.title}</h3>

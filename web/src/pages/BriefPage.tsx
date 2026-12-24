@@ -120,7 +120,8 @@ export function BriefPage() {
     );
   }
 
-  const refined = view.candidates.find(c => c.id === view.finalCandidateId)?.refinement;
+  const chosen = view.candidates.find(c => c.id === view.finalCandidateId);
+  const refined = chosen?.refinement;
   const longSchedule = brief.schedule.length > LONG_SCHEDULE;
   const set = (key: keyof Draft, value: string) => setDraft(d => (d ? { ...d, [key]: value } : d));
 
@@ -262,7 +263,7 @@ export function BriefPage() {
             {view.decision && (
               <div className="wide">
                 <dt>이 아이디어를 고른 이유</dt>
-                <dd><DecisionRecord d={view.decision} refined={refined} /></dd>
+                <dd><DecisionRecord d={view.decision} refined={refined} checks={refined?.checks ?? chosen?.checks ?? []} /></dd>
               </div>
             )}
             <div className="wide brief-tile">
@@ -306,7 +307,7 @@ export function BriefPage() {
 const CRITERION_LABEL = Object.fromEntries([...CRITERIA, { key: 'demand', label: DEMAND_LABEL }].map(c => [c.key, c.label]));
 
 /** 고른 순간의 기록. 점수와 순위는 저장된 값이고, 고른 이유만 사용자가 적는다. */
-function DecisionRecord({ d, refined }: { d: Decision; refined?: Refinement | null }) {
+function DecisionRecord({ d, refined, checks }: { d: Decision; refined?: Refinement | null; checks: string[] }) {
   const how = refined && REFINE_KINDS.find(k => k.key === refined.kind)?.label;
   return (
     <div className="decision">
@@ -329,11 +330,11 @@ function DecisionRecord({ d, refined }: { d: Decision; refined?: Refinement | nu
             </ul>
           </div>
         )}
-        {refined && refined.checks.length > 0 && (
+        {checks.length > 0 && (
           <div>
             <p className="decision-label">만들기 전에 확인할 것 (AI가 짚은 것)</p>
             <ul aria-label="만들기 전에 확인할 것">
-              {refined.checks.map((c, i) => <li key={i}>{c}</li>)}
+              {checks.map((c, i) => <li key={i}>{c}</li>)}
             </ul>
           </div>
         )}

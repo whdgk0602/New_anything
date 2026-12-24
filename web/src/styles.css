@@ -400,3 +400,8 @@ li:nth-child(4n+4) > .found .found-icon { background: #fbe3e0; }
   .notice { padding: 20px; border-radius: 20px; }
   .hero-text .btn-primary, .actions-center .btn { width: 100%; }
 }
+
+/* 질문 화면의 요즘 관심 분야 */
+.topics { display: flex; flex-direction: column; gap: 8px; }
+.topic-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.topics a { color: inherit; text-decoration: underline; }

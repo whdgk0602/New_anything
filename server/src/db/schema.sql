@@ -57,6 +57,15 @@ CREATE INDEX IF NOT EXISTS idx_responses_survey ON responses(survey_id, seq);
 
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS decision_json JSONB;
 
+ALTER TABLE candidates ADD COLUMN IF NOT EXISTS checks_json JSONB;
+
+-- 매주 한 번 뽑아 모두가 함께 쓰는 관심 분야(topics.ts).
+CREATE TABLE IF NOT EXISTS weekly_topics (
+  week TEXT PRIMARY KEY,
+  topics JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- 단계별 기록(events.ts). 어느 단계에서 멈췄는지 보려고 남기며, 적은 내용은 넣지 않는다.
 CREATE TABLE IF NOT EXISTS events (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
