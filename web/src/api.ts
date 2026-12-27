@@ -1,4 +1,4 @@
-import type { WeeklyTopics, Brief, CriterionScores, Profile, ProjectSummary, ProjectView, PublicSurvey, RefineKind, ResponseBody, Weights } from '@idea/shared';
+import type { WeeklyTopics, Brief, ChosenReason, CriterionScores, Profile, ProjectSummary, ProjectView, PublicSurvey, RefineKind, ResponseBody, Weights } from '@idea/shared';
 
 /** 서버가 돌려준 오류. message는 화면에 그대로 보여줄 한국어 문구다. */
 export class ApiFailure extends Error {
@@ -35,7 +35,11 @@ export const getProject = (id: string) => request<ProjectView>('GET', `/projects
 export const getTopics = () => request<WeeklyTopics | null>('GET', '/topics');
 export const logTopic = (id: string) => request<{ ok: true }>('POST', `/projects/${id}/topic`);
 export const saveProfile = (id: string, profile: Profile) => request<ProjectView>('PUT', `/projects/${id}/profile`, profile);
-export const generateCandidates = (id: string) => request<ProjectView>('POST', `/projects/${id}/candidates/generate`);
+/** 불편이 계속되는 이유의 가설을 받는다. */
+export const generateReasons = (id: string) => request<ProjectView>('POST', `/projects/${id}/reasons/generate`);
+/** reasons를 생략하면 전에 고른 이유로 다시 받는다. */
+export const generateCandidates = (id: string, reasons?: ChosenReason[]) =>
+  request<ProjectView>('POST', `/projects/${id}/candidates/generate`, reasons && { reasons });
 export const setInterested = (candidateId: string, interested: boolean) =>
   request<ProjectView>('PATCH', `/candidates/${candidateId}`, { interested });
 /** 관심 후보 중 아직 조사하지 않은 것을 한꺼번에 조사한다. */

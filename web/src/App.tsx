@@ -4,6 +4,7 @@ import { Landing } from './pages/Landing';
 import { BriefPage } from './pages/BriefPage';
 import { CandidatesPage } from './pages/CandidatesPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ReasonsPage } from './pages/ReasonsPage';
 import { RefinePage } from './pages/RefinePage';
 import { ResearchPage } from './pages/ResearchPage';
 import { ScoringPage } from './pages/ScoringPage';
@@ -16,6 +17,7 @@ export function AppRoutes() {
       <Route path="/v/:surveyId" element={<SurveyPage />} />
       <Route path="/p/:id" element={<FlowLayout />}>
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="reasons" element={<ReasonsPage />} />
         <Route path="candidates" element={<CandidatesPage />} />
         <Route path="research" element={<ResearchPage />} />
         <Route path="refine" element={<RefinePage />} />

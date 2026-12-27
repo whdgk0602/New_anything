@@ -20,6 +20,12 @@ export type Profile = {
   constraints: Constraints;
 };
 
+/** 답변 하나와, 그 불편이 계속되는 이유의 가설(AI). */
+export type ReasonItem = { answer: string; options: string[] };
+/** 사용자가 고르거나 직접 적은 이유. */
+export type ChosenReason = { answer: string; reason: string };
+export type Reasons = { items: ReasonItem[]; chosen: ChosenReason[] };
+
 export type Competitor = { name: string; url: string; summary: string };
 export type Research = { competitors: Competitor[]; differentiation: string; searchedAt: string };
 
@@ -31,7 +37,7 @@ export type Variant = { title: string; problem: string; target: string; change: 
 export type Variants = { kind: RefineKind; withId: string | null; items: Variant[] };
 /** 다듬은 기록. 되돌릴 수 있게 맨 처음 내용을 함께 둔다. */
 export type Refinement = {
-  original: { title: string; problem: string; target: string; research: Research };
+  original: { title: string; problem: string; target: string; how?: string | null; twist?: string | null; research: Research };
   kind: RefineKind;
   change: string;
   checks: string[];
@@ -48,6 +54,10 @@ export type Candidate = {
   shortlisted: boolean;
   scores: CriterionScores | null;
   research: Research | null;
+  /** 쓰는 모습 두 문장. 다듬으면 비운다. */
+  how?: string | null;
+  /** 흔한 방법과 다른 점. 다듬은 후보는 refinement.change가 대신한다. */
+  twist?: string | null;
   /** 만들기 전에 확인할 것(AI가 짚은 것). 다듬은 후보는 refinement.checks를 쓴다. */
   checks?: string[] | null;
   /** 다듬지 않았으면 없다. */
@@ -72,7 +82,7 @@ export type Brief = {
   };
 };
 
-export type ProjectStep = 'profile' | 'candidates' | 'research' | 'refine' | 'scoring' | 'brief';
+export type ProjectStep = 'profile' | 'reasons' | 'candidates' | 'research' | 'refine' | 'scoring' | 'brief';
 
 /** 최종 아이디어를 고른 순간의 기록. others는 점수가 높은 순서이고, weakest는 가장 낮은 기준(총점이 같거나 더 높았으면 null). */
 export type Decision = {
@@ -87,6 +97,8 @@ export type Project = {
   id: string;
   step: ProjectStep;
   profile: Profile | null;
+  /** 답변이 바뀌면 비운다. */
+  reasons?: Reasons | null;
   weights: Weights;
   finalCandidateId: string | null;
   brief: Brief | null;

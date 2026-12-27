@@ -11,6 +11,7 @@ const STEPS = [
 
 function useCurrentStep(): number {
   const { pathname } = useLocation();
+  if (pathname.endsWith('/reasons')) return 0; // 이유 고르기는 질문의 뒷부분이다
   return STEPS.findIndex(s => pathname.endsWith(`/${s.path}`));
 }
 

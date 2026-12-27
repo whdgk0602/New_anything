@@ -122,6 +122,8 @@ export function CandidatesPage() {
                       <span>{c.problem}</span>
                       <span className="key">쓸 사람</span>
                       <span>{c.target}</span>
+                      {c.how && <><span className="key">이렇게 써요</span><span>{c.how}</span></>}
+                      {c.twist && <><span className="key">다른 점</span><span>{c.twist}</span></>}
                     </span>
                   </span>
                   <span className="tick" aria-hidden="true">

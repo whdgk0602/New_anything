@@ -20,7 +20,7 @@ const SYSTEM_PROMPT = `너는 대학생 프로젝트의 한 장짜리 기획서�
 - 주어진 내용 밖의 사실(통계, 사용자 수, 다른 서비스 이름 등)을 만들지 않는다.
 - problem: 해결하려는 문제를 2~3문장으로.
 - target: 주 사용자와 그들이 겪는 상황을 1~2문장으로.
-- differentiation: 조사된 기존 서비스와 다른 점을 1~3문장으로. 비슷한 서비스가 없었다면 그 점을 쓴다.
+- differentiation: 조사된 기존 서비스와 다른 점을 1~3문장으로. twist(흔한 방법과 다른 점)가 있으면 이것을 중심으로 쓴다. 비슷한 서비스가 없었다면 그 점을 쓴다.
 - scope: 기간 안에 만들 핵심 기능 3~7개. 각 항목은 한 줄.
 - schedule: 1주차부터 periodWeeks주차 안에서 주차별 할 일. week는 숫자.
 - 출력은 {"problem":"","target":"","differentiation":"","scope":[""],"schedule":[{"week":1,"task":""}]} 형식의 JSON만 쓴다.`;
@@ -37,6 +37,8 @@ export async function generateBrief(project: ProjectView, llm: LlmClient): Promi
       title: final.title,
       problem: final.problem,
       target: final.target,
+      how: final.how ?? undefined,
+      twist: final.twist ?? final.refinement?.change,
       research: final.research,
       scores: final.scores,
     })}`,

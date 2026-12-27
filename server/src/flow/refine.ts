@@ -46,6 +46,8 @@ const idea = (c: Candidate) => ({
   title: c.title,
   problem: c.problem,
   target: c.target,
+  how: c.how ?? undefined,
+  twist: c.twist ?? undefined,
   similarServices: (c.research?.competitors ?? []).map(({ name, summary }) => ({ name, summary })),
 });
 
@@ -83,9 +85,11 @@ export function refineCandidate(candidate: Candidate, partner: Candidate | null,
   const previous = candidate.refinement;
   return {
     title, problem, target, research,
+    how: null,
+    twist: null, // change가 대신한다
     refinement: {
       // 여러 번 다듬어도 "처음"은 맨 처음 내용이다.
-      original: previous?.original ?? { title: candidate.title, problem: candidate.problem, target: candidate.target, research: base },
+      original: previous?.original ?? { title: candidate.title, problem: candidate.problem, target: candidate.target, how: candidate.how, twist: candidate.twist, research: base },
       kind, change, checks,
       merged: [...(previous?.merged ?? []), ...(partner ? [{ id: partner.id, title: partner.title }] : [])],
     },

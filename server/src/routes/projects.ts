@@ -12,6 +12,7 @@ import { applyBodySchema, generateVariants, refineCandidate, variantsBodySchema 
 import { pickShortlist, rankCandidates, scoresBodySchema } from '../flow/scoring';
 import { briefDraftSchema, generateBrief } from '../flow/brief';
 import { makeDecision, reasonSchema } from '../flow/decision';
+import { chosenSchema, generateReasons } from '../flow/reasons';
 import { createWeeklyTopics } from '../flow/topics';
 import { track } from '../events';
 import { ensureSession } from '../session';
@@ -39,6 +40,7 @@ function parseBody<T>(schema: z.ZodType<T>, body: unknown, code: string): T {
 }
 
 const interestedSchema = z.object({ interested: z.boolean({ message: '관심 표시 값이 올바르지 않아요.' }) });
+const candidatesBodySchema = z.object({ reasons: chosenSchema.optional() });
 const finalSchema = z.object({ candidateId: z.string(), reason: reasonSchema.default('') });
 const briefBodySchema = briefDraftSchema.extend({ reason: reasonSchema.optional() });
 const INVALID_SCORES = () => new ApiError(400, 'INVALID_SCORES', '모든 후보에 1~5점을 매겨 주세요.');
@@ -86,19 +88,31 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
   router.put('/projects/:id/profile', track(db, 'profile'), async (req, res) => {
     const project = await loadProject(req);
     const profile = parseBody(profileSchema, req.body, 'INVALID_PROFILE');
-    await updateProject(db, project.id, { profile, step: 'candidates' });
+    // 답변이 그대로면 받아 둔 이유를 지켜 AI 횟수를 아낀다. 이미 후보가 있으면 새로 받기 전까지 단계를 되돌리지 않는다.
+    const same = JSON.stringify(profileSchema.safeParse(project.profile).data) === JSON.stringify(profile);
+    await updateProject(db, project.id, { profile, ...(!same && { reasons: null }), ...(project.candidates.length === 0 && { step: 'reasons' }) });
+    res.json(await view(req, project.id));
+  });
+
+  // 불편이 계속되는 이유의 가설. 이미 받았으면 AI를 다시 부르지 않는다.
+  router.post('/projects/:id/reasons/generate', track(db, 'reasons'), aiLimit, async (req, res) => {
+    const project = await loadProject(req);
+    if (!project.profile) throw new ApiError(400, 'PROFILE_REQUIRED', '먼저 질문에 답해 주세요.');
+    if (!project.reasons) await updateProject(db, project.id, { reasons: { items: await generateReasons(project.profile, llm), chosen: [] } });
     res.json(await view(req, project.id));
   });
 
   router.post('/projects/:id/candidates/generate', track(db, 'candidates'), aiLimit, async (req, res) => {
     const project = await loadProject(req);
     if (!project.profile) throw new ApiError(400, 'PROFILE_REQUIRED', '먼저 질문에 답해 주세요.');
-    const drafts = await generateCandidates(project.profile, llm); // 실패하면 여기서 끝나서 아무것도 바뀌지 않는다
+    // reasons를 보내지 않으면(후보 다시 받기) 전에 고른 이유를 그대로 쓴다.
+    const chosen = parseBody(candidatesBodySchema, req.body ?? {}, 'INVALID_REASONS').reasons ?? project.reasons?.chosen ?? [];
+    const drafts = await generateCandidates(project.profile, chosen, llm); // 실패하면 여기서 끝나서 아무것도 바뀌지 않는다
     await db.transaction(async tx => {
       await replaceCandidates(tx, project.id, drafts);
       // 옛 후보로 만든 응답 링크는 새 후보와 맞지 않는다. 링크와 응답을 함께 지운다.
       await deleteSurvey(tx, project.id);
-      await updateProject(tx, project.id, { step: 'candidates', finalCandidateId: null, brief: null });
+      await updateProject(tx, project.id, { step: 'candidates', finalCandidateId: null, brief: null, ...(project.reasons && { reasons: { ...project.reasons, chosen } }) });
     });
     res.json(await view(req, project.id));
   });

@@ -49,8 +49,8 @@ describe('이어서 하기 목록', () => {
     await agent.put(`/api/projects/${a.id}/profile`).send(profile('첫 번째')).expect(200);
     const { body } = await agent.get('/api/projects').expect(200);
     expect(body).toEqual([
-      { id: a.id, step: 'candidates', title: '첫 번째', respondents: 0 },
-      { id: b.id, step: 'candidates', title: '두 번째', respondents: 0 },
+      { id: a.id, step: 'reasons', title: '첫 번째', respondents: 0 },
+      { id: b.id, step: 'reasons', title: '두 번째', respondents: 0 },
     ]);
     const other = request.agent(app);
     await other.post('/api/projects');

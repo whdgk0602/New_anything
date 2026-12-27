@@ -1,3 +1,4 @@
+import { dropCliches } from '../src/flow/candidates';
 import { testApp } from './helpers';
 import request from 'supertest';
 
@@ -31,12 +32,12 @@ test('기간이 범위를 벗어나면 400', async () => {
   expect(res.body.code).toBe('INVALID_PROFILE');
 });
 
-test('프로필을 저장하면 candidates 단계가 되고 답변은 앞뒤 공백이 정리된다', async () => {
+test('프로필을 저장하면 reasons 단계가 되고 답변은 앞뒤 공백이 정리된다', async () => {
   const { agent } = await testApp(); const { body: p } = await agent.post('/api/projects');
   const res = await agent.put(`/api/projects/${p.id}/profile`)
     .send({ ...validProfile, answers: { ...validProfile.answers, interests: '  게임  ' } });
   expect(res.status).toBe(200);
-  expect(res.body.step).toBe('candidates');
+  expect(res.body.step).toBe('reasons');
   expect(res.body.profile.answers.interests).toBe('게임');
 });
 
@@ -114,20 +115,12 @@ describe('해보고 싶은 것', () => {
     return { ...t, id: p.id as string, res: await t.agent.post(`/api/projects/${p.id}/candidates/generate`) };
   }
 
-  test('이 칸만 채워도 후보를 받고, 반영한 후보가 맨 앞에 온다', async () => {
-    const candidates = drafts(5).map((d, i) => ({ ...d, fromWish: i === 3 }));
-    const { res, llm, agent } = await generateWith(onlyWish, [{ candidates }]);
-    expect(res.status).toBe(200);
-    expect(res.body.candidates.map((c: { title: string }) => c.title)).toEqual(['후보4', '후보1', '후보2', '후보3', '후보5']);
-    expect(llm.calls[0].user).toContain('"wish":"러닝 기록으로 뭔가 만들기"');
+  test('이 칸만 채워도 후보를 받는다. 개수가 어긋나도 3개만 넘으면 받는다', async () => {
+    const { res, llm, agent } = await generateWith(onlyWish, [{ candidates: drafts(3) }]);
+    expect(res.body.candidates).toHaveLength(3);
+    expect(JSON.parse(llm.calls[0].user).items).toEqual([{ answer: '러닝 기록으로 뭔가 만들기', reason: '', count: 6 }]);
     expect((await agent.get('/api/projects')).body[0].title).toBe('러닝 기록으로 뭔가 만들기');
-  });
-
-  test('반영한 후보를 표시하지 않았거나 개수가 어긋나도 받은 후보는 준다', async () => {
-    const few = await generateWith(onlyWish, [{ candidates: drafts(3).map(d => ({ ...d, fromWish: 'yes' })) }]);
-    expect(few.res.body.candidates).toHaveLength(3);
-    const many = await generateWith(onlyWish, [{ candidates: drafts(12) }]);
-    expect(many.res.body.candidates).toHaveLength(10);
+    expect((await generateWith(onlyWish, [{ candidates: drafts(12) }])).res.body.candidates).toHaveLength(10);
   });
 
   test('확인할 것을 함께 저장한다', async () => {
@@ -141,5 +134,57 @@ describe('해보고 싶은 것', () => {
     const res = await agent.put(`/api/projects/${p.id}/profile`).send({ ...onlyWish, wish: '가'.repeat(1001) });
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('답변은 1000자 이내로 적어 주세요.');
+  });
+});
+
+describe('진짜 이유', () => {
+  const answer = validProfile.answers.recentHassle;
+  const reply = { items: [{ no: 1, reasons: ['민망해서 미룬다', '총무만 손해 본다', '민망해서 미룬다', ''] }] };
+
+  test('답변마다 이유를 받고, 답변이 그대로면 다시 부르지 않는다. 바뀌면 비운다', async () => {
+    const { agent, llm, id } = await withProfile([reply]);
+    const url = `/api/projects/${id}`;
+    const { body } = await agent.post(`${url}/reasons/generate`).expect(200);
+    expect(body.reasons).toEqual({ items: [{ answer, options: ['민망해서 미룬다', '총무만 손해 본다'] }], chosen: [] });
+    await agent.put(`${url}/profile`).send(validProfile).expect(200);
+    await agent.post(`${url}/reasons/generate`).expect(200);
+    expect(llm.calls).toHaveLength(1);
+    const changed = await agent.put(`${url}/profile`).send({ ...validProfile, wish: '러닝' }).expect(200);
+    expect(changed.body.reasons).toBeNull();
+  });
+
+  test('고른 이유마다 따로 묻고 번갈아 섞는다. 다시 받을 때도 그 이유를 쓰고, 하나가 실패해도 나머지로 준다', async () => {
+    const group = (name: string) => ({ candidates: drafts(3).map((d, i) => ({ ...d, title: `${name}${i}`, how: '누른다. 보인다.', twist: '보통은 A지만, 이건 B' })) });
+    const { agent, llm, id } = await withProfile([reply, group('가'), group('나'), group('다')]);
+    const url = `/api/projects/${id}`;
+    await agent.post(`${url}/reasons/generate`).expect(200);
+    const reasons = [{ answer, reason: '직접 적은 이유' }, { answer, reason: '민망해서 미룬다' }];
+    const { body } = await agent.post(`${url}/candidates/generate`).send({ reasons }).expect(200);
+    expect(body.candidates.map((c: { title: string }) => c.title)).toEqual(['가0', '나0', '가1', '나1', '가2', '나2']);
+    expect(body.candidates[0]).toMatchObject({ how: '누른다. 보인다.', twist: '보통은 A지만, 이건 B' });
+    expect(body.reasons.chosen).toEqual(reasons);
+    const again = await agent.post(`${url}/candidates/generate`).expect(200);
+    expect(again.body.candidates).toHaveLength(3);
+    expect(llm.calls.slice(1).map(c => JSON.parse(c.user).items)).toEqual([...reasons, ...reasons].map(r => [{ ...r, count: 4 }]));
+  });
+
+  test('뻔한 제목은 빼되 5개는 남긴다', () => {
+    const t = (...titles: string[]) => titles.map(title => ({ title }));
+    expect(dropCliches(t('가', '대타 매칭', '나', '다', '라', '마', '기록 공유'))).toEqual(t('가', '나', '다', '라', '마'));
+    expect(dropCliches(t('가', '대타 매칭', '재료 알림', '나', '다', '회비 게시판'))).toEqual(t('가', '나', '다', '대타 매칭', '재료 알림'));
+  });
+
+  test('이유는 3개까지, 100자까지', async () => {
+    const { agent, id } = await withProfile([]);
+    const send = (reasons: unknown) => agent.post(`/api/projects/${id}/candidates/generate`).send({ reasons });
+    expect((await send(Array(4).fill({ answer, reason: 'x' }))).status).toBe(400);
+    expect((await send([{ answer, reason: '가'.repeat(101) }])).status).toBe(400);
+  });
+
+  test('후보가 있으면 답변을 고쳐도 단계를 되돌리지 않는다', async () => {
+    const { agent, id } = await withProfile([{ candidates: drafts(5) }]);
+    await agent.post(`/api/projects/${id}/candidates/generate`).expect(200);
+    const { body } = await agent.put(`/api/projects/${id}/profile`).send({ ...validProfile, wish: '러닝' }).expect(200);
+    expect(body.step).toBe('candidates');
   });
 });

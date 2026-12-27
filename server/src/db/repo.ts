@@ -4,7 +4,7 @@ import { DEFAULT_WEIGHTS, type Candidate, type DemandAnswer, type Project, type 
 import type { Queryable } from './db';
 import { computeDemand } from '../flow/demand';
 
-type CandidateDraft = Pick<Candidate, 'title' | 'problem' | 'target' | 'checks'>;
+type CandidateDraft = Pick<Candidate, 'title' | 'problem' | 'target' | 'checks' | 'twist' | 'how'>;
 
 const now = () => new Date().toISOString();
 /** JSONB 컬럼에 넣을 값. 드라이버가 문자열을 JSONB로 바꿔 저장하고, 읽을 때는 객체로 돌려준다. */
@@ -12,12 +12,12 @@ const json = (v: unknown) => (v == null ? null : JSON.stringify(v));
 
 type ProjectRow = {
   id: string; step: Project['step']; profile_json: Project['profile']; weights_json: Project['weights'];
-  final_candidate_id: string | null; brief_json: Project['brief']; decision_json: Project['decision']; created_at: string; updated_at: string;
+  final_candidate_id: string | null; brief_json: Project['brief']; decision_json: Project['decision']; reasons_json: Project['reasons']; created_at: string; updated_at: string;
 };
 type CandidateRow = {
   id: string; project_id: string; title: string; problem: string; target: string;
   interested: boolean; shortlisted: boolean; scores_json: Candidate['scores']; research_json: Candidate['research'];
-  refinement_json: Candidate['refinement']; variants_json: Candidate['variants']; checks_json: string[] | null;
+  refinement_json: Candidate['refinement']; variants_json: Candidate['variants']; checks_json: string[] | null; twist: string | null; how: string | null;
 };
 
 function toProject(r: ProjectRow): Project {
@@ -25,6 +25,7 @@ function toProject(r: ProjectRow): Project {
     id: r.id,
     step: r.step,
     profile: r.profile_json,
+    reasons: r.reasons_json,
     weights: r.weights_json,
     finalCandidateId: r.final_candidate_id,
     brief: r.brief_json,
@@ -48,6 +49,8 @@ function toCandidate(r: CandidateRow): Candidate {
     refinement: r.refinement_json,
     variants: r.variants_json,
     checks: r.checks_json,
+    twist: r.twist,
+    how: r.how,
   };
 }
 
@@ -109,6 +112,7 @@ export async function listProjects(q: Queryable, sessionId: string): Promise<Pro
 const projectColumns = {
   step: 'step',
   profile: 'profile_json',
+  reasons: 'reasons_json',
   weights: 'weights_json',
   finalCandidateId: 'final_candidate_id',
   brief: 'brief_json',
@@ -118,7 +122,7 @@ const projectColumns = {
 export async function updateProject(
   q: Queryable,
   id: string,
-  patch: Partial<Pick<Project, 'step' | 'profile' | 'weights' | 'finalCandidateId' | 'brief' | 'decision'>>,
+  patch: Partial<Pick<Project, 'step' | 'profile' | 'reasons' | 'weights' | 'finalCandidateId' | 'brief' | 'decision'>>,
 ): Promise<void> {
   const sets: string[] = [];
   const values: unknown[] = [];
@@ -137,8 +141,8 @@ export async function replaceCandidates(q: Queryable, projectId: string, drafts:
   await q.query('DELETE FROM candidates WHERE project_id = $1', [projectId]);
   for (const [i, d] of drafts.entries()) {
     await q.query(
-      'INSERT INTO candidates (id, project_id, position, title, problem, target, checks_json) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-      [randomUUID(), projectId, i, d.title, d.problem, d.target, json(d.checks ?? [])],
+      'INSERT INTO candidates (id, project_id, position, title, problem, target, checks_json, twist, how) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+      [randomUUID(), projectId, i, d.title, d.problem, d.target, json(d.checks ?? []), d.twist ?? null, d.how ?? null],
     );
   }
   return listCandidates(q, projectId);
@@ -147,12 +151,14 @@ export async function replaceCandidates(q: Queryable, projectId: string, drafts:
 export async function updateCandidate(
   q: Queryable,
   id: string,
-  patch: Partial<Pick<Candidate, 'title' | 'problem' | 'target' | 'interested' | 'shortlisted' | 'scores' | 'research' | 'refinement' | 'variants'>>,
+  patch: Partial<Pick<Candidate, 'title' | 'problem' | 'target' | 'twist' | 'how' | 'interested' | 'shortlisted' | 'scores' | 'research' | 'refinement' | 'variants'>>,
 ): Promise<void> {
   const sets: string[] = [];
   const values: unknown[] = [];
   const set = (col: string, v: unknown) => { values.push(v); sets.push(`${col} = $${values.length}`); };
   for (const key of ['title', 'problem', 'target'] as const) if (patch[key] !== undefined) set(key, patch[key]);
+  if ('twist' in patch) set('twist', patch.twist ?? null);
+  if ('how' in patch) set('how', patch.how ?? null);
   if ('interested' in patch) set('interested', !!patch.interested);
   if ('shortlisted' in patch) set('shortlisted', !!patch.shortlisted);
   if ('scores' in patch) set('scores_json', json(patch.scores));

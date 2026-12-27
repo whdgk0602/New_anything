@@ -58,6 +58,9 @@ CREATE INDEX IF NOT EXISTS idx_responses_survey ON responses(survey_id, seq);
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS decision_json JSONB;
 
 ALTER TABLE candidates ADD COLUMN IF NOT EXISTS checks_json JSONB;
+ALTER TABLE candidates ADD COLUMN IF NOT EXISTS twist TEXT;
+ALTER TABLE candidates ADD COLUMN IF NOT EXISTS how TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS reasons_json JSONB;
 
 -- 매주 한 번 뽑아 모두가 함께 쓰는 관심 분야(topics.ts).
 CREATE TABLE IF NOT EXISTS weekly_topics (

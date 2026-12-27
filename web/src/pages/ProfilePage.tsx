@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { QUESTIONS, type Constraints, type Profile, type ProjectView, type QuestionKey } from '@idea/shared';
-import { generateCandidates, getProject, logTopic, saveProfile } from '../api';
-import { ConfirmBox, RegenerateWarning } from '../components/ConfirmBox';
+import { QUESTIONS, type Constraints, type Profile, type QuestionKey } from '@idea/shared';
+import { generateReasons, getProject, logTopic, saveProfile } from '../api';
 import { ErrorBox } from '../components/ErrorBox';
 import { TopicPicker } from '../components/TopicPicker';
 import { Spinner, Working } from '../components/Working';
@@ -60,13 +59,10 @@ export function ProfilePage() {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<ProjectView | null>(null);
-  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     getProject(id)
       .then(p => {
-        setView(p);
         if (p.profile) setForm(fromProfile(p.profile));
       })
       .catch(setLoadError);
@@ -81,21 +77,14 @@ export function ProfilePage() {
     logTopic(id).catch(() => {}); // 기록일 뿐이라 실패해도 알리지 않는다
   }
 
-  // 이미 받은 후보가 있으면 새 후보로 바뀌므로 먼저 묻는다.
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    if (view && view.candidates.length > 0) setConfirming(true);
-    else void send();
-  }
-
-  async function send() {
-    setConfirming(false);
     setBusy(true);
     setError(null);
     try {
       await saveProfile(id, toProfile(form));
-      await generateCandidates(id);
-      navigate(`/p/${id}/candidates`);
+      await generateReasons(id);
+      navigate(`/p/${id}/reasons`);
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -169,14 +158,9 @@ export function ProfilePage() {
 
       <ErrorBox error={error} />
       {busy && <Working />}
-      {confirming && (
-        <ConfirmBox label="후보 다시 받기 확인" confirmText="새 후보 받기" onConfirm={send} onCancel={() => setConfirming(false)}>
-          <RegenerateWarning respondents={view?.survey?.respondents ?? 0} hasBrief={!!view?.brief} />
-        </ConfirmBox>
-      )}
-      <button type="submit" className="btn btn-primary btn-wide btn-lg" disabled={busy || confirming}>
+      <button type="submit" className="btn btn-primary btn-wide btn-lg" disabled={busy}>
         {busy && <Spinner />}
-        {busy ? 'AI가 후보를 만들고 있어요…' : '후보 받기'}
+        {busy ? 'AI가 답변을 읽고 있어요…' : '다음'}
       </button>
     </form>
   );

@@ -405,3 +405,11 @@ li:nth-child(4n+4) > .found .found-icon { background: #fbe3e0; }
 .topics { display: flex; flex-direction: column; gap: 8px; }
 .topic-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .topics a { color: inherit; text-decoration: underline; }
+
+/* 진짜 이유 고르기 */
+.reason-item { display: flex; flex-direction: column; gap: 10px; }
+.reason { display: flex; align-items: center; gap: 12px; min-height: var(--tap); padding: 12px 16px; border-radius: var(--radius-m); background: var(--fill); cursor: pointer; }
+.reason input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--text); }
+.reason:has(input:checked) { background: var(--brand-soft); font-weight: 600; }
+.reason:has(input:disabled) { cursor: not-allowed; }
+.reason:has(input:disabled:not(:checked)) { color: var(--sub); }
