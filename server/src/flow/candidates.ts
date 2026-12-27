@@ -38,10 +38,10 @@ const draftsSchema = z.object({ candidates: z.array(draftSchema).min(3) });
  * 적은 불편에 바로 도구를 붙이면 "~게시판", "~매칭"만 나온다. 그래서 다른 분야에서 같은 이유를 해결한 규칙을 먼저 쓰게 하고(from),
  * 그 규칙을 옮기게 한다. from은 생각하는 순서를 잡는 용도라 저장하지 않는다. 지시문 여러 벌을 실제 AI로 비교해 골랐다(2026-12-27).
  */
-const SYSTEM_PROMPT = `너는 뻔한 아이디어를 싫어하는 서비스 기획자다. 한국어로, 한자 없이 답한다. 대학생이 쓴 답변(answer)과 그 불편이 계속되는 진짜 이유(reason)를 보고, 그 이유를 없애는 프로젝트 후보를 항목마다 count개씩 만든다.
+const SYSTEM_PROMPT = `너는 뻔한 아이디어를 싫어하는 서비스 기획자다. 한국어로, 한자 없이 답한다. 대학생이 쓴 답변(answer)과 그 불편이 계속되는 진짜 이유(reason)를 보고, 그 이유를 없애는 프로젝트 후보를 만든다.
 - 겉의 불편이 아니라 이유 자체를 없앤다. 그 이유가 사라지는 장면이 떠올라야 한다.
 - reason은 사용자가 직접 고른 것이라 그대로 믿는다. 비어 있으면 answer 밑에 있을 만한 이유를 스스로 하나 정하고 시작한다.
-- 후보마다 서로 다른 분야(게임, 보험, 도서관, 병원, 스포츠, 은행, 학교, 택배, 공연, 농사 등)에서 같은 이유를 이미 해결한 규칙을 하나 빌려온다. 먼저 from에 "분야: 그 규칙과 그것이 통하는 까닭"을 쓰고, 그 규칙을 이 상황에 옮긴다. 이름이나 겉모습만 흉내 내면 안 된다.
+- 항목의 slots 하나마다 후보를 하나씩, 순서대로 만든다. slot의 angle이 그 후보가 이유를 없애는 방법이고, field에서 같은 이유를 이미 해결한 규칙을 하나 빌려온다. 후보끼리 사용자가 하는 일과 화면이 분명히 달라야 하고, 말만 바꾼 후보를 만들지 않는다. 먼저 from에 "분야: 그 규칙과 그것이 통하는 까닭"을 쓰고, 그 규칙을 이 상황에 옮긴다. 이름이나 겉모습만 흉내 내면 안 된다.
 - 게시판, 매칭, 기록 공유, 단순 알림, 현황판, 목록 만들기는 금지다. 서로 다른 항목을 억지로 섞지 않는다.
 - 조건(기간 periodWeeks, 예산 budgetKrw, 기술 skills와 skillLevel) 안에서 핵심 기능 하나로 만들 수 있어야 한다. 실제 돈이나 쿠폰 지급, 제휴, 센서, 구할 수 없는 데이터에 기대지 않는다.
 - title은 무엇을 하는지 바로 알 수 있는 쉬운 말로, 규칙이 드러나게 25자 이내로 쓴다(예: "산 지 사흘째 재료로 저녁 정하기"). 빌려온 분야의 이름을 넣지 않는다. problem은 누가 언제 왜 불편한지 한 문장. target은 주로 쓸 사람. how는 사용자가 하는 일과 화면에 나오는 것을 두 문장으로. twist는 "보통은 ~하지만, 이건 ~한다".
@@ -50,8 +50,23 @@ const SYSTEM_PROMPT = `너는 뻔한 아이디어를 싫어하는 서비스 기�
 
 /** 금지했는데도 섞여 나오는 뻔한 후보. 제목으로 알아볼 수 있는 것만 거른다. */
 const CLICHE = /게시판|매칭|현황판|공유|알림|추천|목록|플랫폼|챗봇|커뮤니티|(신청|확인|안내|모집)판/;
-const PER_ITEM = 4;
 const MIN_LEFT = 5;
+const SAME_TITLE = 0.5;
+
+/** 글자를 두 개씩 끊어 겹치는 비율(0~1). 낱말 순서만 바꾼 제목을 알아본다. */
+function similarity(a: string, b: string): number {
+  const pairs = (s: string) => { const t = s.replace(/[^가-힣a-z0-9]/gi, ''); return new Set(Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2))); };
+  const [x, y] = [pairs(a), pairs(b)];
+  if (x.size === 0 || y.size === 0) return 0;
+  return [...x].filter(p => y.has(p)).length / Math.min(x.size, y.size);
+}
+
+/** 거의 같은 제목은 앞의 것만 남긴다. 뒤 단계에 필요한 3개보다 적어지면 그대로 둔다. */
+export function dropRepeats<T extends { title: string }>(drafts: T[]): T[] {
+  const kept: T[] = [];
+  for (const d of drafts) if (!kept.some(k => similarity(k.title, d.title) >= SAME_TITLE)) kept.push(d);
+  return kept.length >= 3 ? kept : drafts;
+}
 
 /** 뻔한 제목을 뺀다. 남는 것이 5개보다 적으면 고를 거리가 없으므로 뺀 것에서 앞에서부터 채운다. */
 export function dropCliches<T extends { title: string }>(drafts: T[]): T[] {
@@ -60,19 +75,43 @@ export function dropCliches<T extends { title: string }>(drafts: T[]): T[] {
   return [...fresh, ...drafts.filter(d => fill.has(d))];
 }
 
+type Slot = { angle: string; field: string };
+/** "서로 다르게"라고만 하면 한 이유에서 같은 후보가 여러 번 나왔다. 그래서 후보마다 관점과 분야를 코드가 정해 준다. */
+const SLOTS: Slot[] = [
+  { angle: '일이 생기기 전에 미리 정해 두게 한다', field: '보험' },
+  { angle: '반대편 사람(부탁받는 사람, 받는 사람)이 먼저 움직이게 한다', field: '병원' },
+  { angle: '하는 순서를 거꾸로 바꾼다', field: '공연' },
+  { angle: '끝난 뒤 남는 것을 다음에 쓰이게 한다', field: '스포츠' },
+  { angle: '한 번에 할 수 있는 양이나 시간을 일부러 제한한다', field: '도서관' },
+  { angle: '귀찮은 일을 짧은 놀이로 바꾼다', field: '게임' },
+  { angle: '여럿이 돌아가며 맡게 해 한 사람에게 쏠리지 않게 한다', field: '학교' },
+  { angle: '아예 하지 않아도 저절로 되게 기본값을 바꾼다', field: '은행' },
+];
+
+type Ask = { answer: string; reason: string; slots: Slot[] }[];
+/**
+ * 고른 이유마다 후보 4개를 따로 묻는다. 이유가 하나뿐이면 관점을 나눠 두 번 묻는다.
+ * 이유를 고르지 않았으면 답변 전체를 한 번에 묻는다.
+ */
+function planAsks(answers: string[], chosen: ChosenReason[]): Ask[] {
+  if (chosen.length === 0) {
+    const per = Math.max(2, Math.ceil(6 / answers.length));
+    return [answers.map((answer, i) => ({ answer, reason: '', slots: Array.from({ length: per }, (_, k) => SLOTS[(i * per + k) % SLOTS.length]) }))];
+  }
+  const groups = chosen.length === 1 ? [chosen[0], chosen[0]] : chosen;
+  return groups.map((c, i) => [{ ...c, slots: Array.from({ length: 4 }, (_, k) => SLOTS[(i * 4 + k) % SLOTS.length]) }]);
+}
+
 /** 여러 묶음에서 하나씩 번갈아 꺼낸다. 앞쪽만 보고 골라도 한 이유에 쏠리지 않는다. */
 const interleave = <T>(groups: T[][]): T[] =>
   Array.from({ length: Math.max(...groups.map(g => g.length)) }, (_, i) => groups.flatMap(g => g.slice(i, i + 1))).flat();
 
 /**
  * 사용자가 고른 이유마다 따로, 동시에 묻는다. 한 번에 여러 이유를 맡기면 후보가 얕아졌다(2026-12-27 비교).
- * 하나가 실패해도 나머지로 후보를 준다. 이유를 고르지 않았으면 답변 전체를 한 번에 묻는다.
+ * 하나가 실패해도 나머지로 후보를 준다.
  */
 export async function generateCandidates(profile: Profile, chosen: ChosenReason[], llm: LlmClient): Promise<CandidateDraft[]> {
-  const answers = filledAnswers(profile);
-  const asks: { answer: string; reason: string; count: number }[][] = chosen.length > 0
-    ? chosen.map(c => [{ ...c, count: chosen.length === 1 ? 6 : PER_ITEM }])
-    : [answers.map(answer => ({ answer, reason: '', count: Math.max(2, Math.ceil(6 / answers.length)) }))];
+  const asks = planAsks(filledAnswers(profile), chosen);
   const settled = await Promise.allSettled(asks.map(items => llm.completeJson({
     system: SYSTEM_PROMPT,
     user: JSON.stringify({ items, experience: profile.experience, constraints: profile.constraints }),
@@ -80,7 +119,7 @@ export async function generateCandidates(profile: Profile, chosen: ChosenReason[
   })));
   const groups = settled.flatMap(r => (r.status === 'fulfilled' ? [r.value.candidates] : []));
   if (groups.length === 0) throw (settled[0] as PromiseRejectedResult).reason;
-  return dropCliches(interleave(groups)).slice(0, MAX_CANDIDATES).map(({ title, problem, target, how, twist, checks = [] }) => ({
+  return dropCliches(dropRepeats(interleave(groups))).slice(0, MAX_CANDIDATES).map(({ title, problem, target, how, twist, checks = [] }) => ({
     title, problem, target, how: how || null, twist: twist || null, checks: checks.filter(Boolean).slice(0, MAX_CHECKS),
   }));
 }

@@ -1,4 +1,4 @@
-import { dropCliches } from '../src/flow/candidates';
+import { dropCliches, dropRepeats } from '../src/flow/candidates';
 import { testApp } from './helpers';
 import request from 'supertest';
 
@@ -118,7 +118,8 @@ describe('해보고 싶은 것', () => {
   test('이 칸만 채워도 후보를 받는다. 개수가 어긋나도 3개만 넘으면 받는다', async () => {
     const { res, llm, agent } = await generateWith(onlyWish, [{ candidates: drafts(3) }]);
     expect(res.body.candidates).toHaveLength(3);
-    expect(JSON.parse(llm.calls[0].user).items).toEqual([{ answer: '러닝 기록으로 뭔가 만들기', reason: '', count: 6 }]);
+    expect(JSON.parse(llm.calls[0].user).items).toEqual([{ answer: '러닝 기록으로 뭔가 만들기', reason: '', slots: expect.any(Array) }]);
+    expect(JSON.parse(llm.calls[0].user).items[0].slots).toHaveLength(6);
     expect((await agent.get('/api/projects')).body[0].title).toBe('러닝 기록으로 뭔가 만들기');
     expect((await generateWith(onlyWish, [{ candidates: drafts(12) }])).res.body.candidates).toHaveLength(10);
   });
@@ -165,7 +166,20 @@ describe('진짜 이유', () => {
     expect(body.reasons.chosen).toEqual(reasons);
     const again = await agent.post(`${url}/candidates/generate`).expect(200);
     expect(again.body.candidates).toHaveLength(3);
-    expect(llm.calls.slice(1).map(c => JSON.parse(c.user).items)).toEqual([...reasons, ...reasons].map(r => [{ ...r, count: 4 }]));
+    expect(llm.calls.slice(1).map(c => JSON.parse(c.user).items)).toEqual([...reasons, ...reasons].map(r => [{ ...r, slots: expect.any(Array) }]));
+  });
+
+  test('이유가 하나면 서로 다른 관점으로 두 번 묻는다', async () => {
+    const { agent, llm, id } = await withProfile([{ candidates: drafts(4) }, { candidates: drafts(4) }]);
+    await agent.post(`/api/projects/${id}/candidates/generate`).send({ reasons: [{ answer, reason: '민망해서 미룬다' }] }).expect(200);
+    const angles = llm.calls.flatMap(c => JSON.parse(c.user).items[0].slots.map((s: { angle: string }) => s.angle));
+    expect(new Set(angles).size).toBe(8);
+  });
+
+  test('말만 바꾼 제목은 하나만 남긴다', () => {
+    const t = (...titles: string[]) => titles.map(title => ({ title }));
+    expect(dropRepeats(t('질문 받을 사람을 먼저 고르고 내용 쓰기', '재료로 저녁 정하기', '질문 받을 사람을 고르면 창 열림', '신발 바꿀 때 정하기'))).toEqual(t('질문 받을 사람을 먼저 고르고 내용 쓰기', '재료로 저녁 정하기', '신발 바꿀 때 정하기'));
+    expect(dropRepeats(t('같은 제목', '같은 제목', '같은 제목'))).toHaveLength(3);
   });
 
   test('뻔한 제목은 빼되 5개는 남긴다', () => {
