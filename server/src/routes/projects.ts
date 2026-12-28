@@ -198,7 +198,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     const { project, candidate } = await loadRefinable(req);
     const { index } = parseBody(applyBodySchema, req.body, 'INVALID_BODY');
     const { variants } = candidate;
-    if (!variants) throw new ApiError(400, 'VARIANTS_REQUIRED', '먼저 변형안을 받아 주세요.');
+    if (!variants?.items[index]) throw new ApiError(400, 'VARIANTS_REQUIRED', '먼저 변형안을 받아 주세요.');
     const partner = variants.kind === 'merge' ? findPartner(project, candidate, variants.withId) : null;
     await saveRefined(project, candidate, refineCandidate(candidate, partner, variants.kind, variants.items[index]), partner ? [{ id: partner.id, interested: false }] : []);
     res.json(await view(req, project.id));

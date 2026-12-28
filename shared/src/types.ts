@@ -31,12 +31,14 @@ export type Research = { competitors: Competitor[]; differentiation: string; sea
 
 /** 다듬는 방법: 대상 좁히기, 방식 바꾸기, 다른 후보와 합치기 */
 export type RefineKind = 'narrow' | 'change' | 'merge';
-/** AI가 낸 변형안. checks는 만들기 전에 직접 확인할 것(AI의 추측) */
-export type Variant = { title: string; problem: string; target: string; change: string; checks: string[] };
+/** 바꾸기 전과 후의 모습. after는 change와 같아 따로 두지 않는다. 이 칸이 생기기 전에 저장한 기록에는 없다. */
+export type ChangeDetail = { before?: string | null; result?: string | null };
+/** AI가 낸 변형안. change는 바꾼 뒤의 모습, how는 쓰는 장면, checks는 만들기 전에 직접 확인할 것(AI의 추측) */
+export type Variant = ChangeDetail & { title: string; problem: string; target: string; change: string; how?: string | null; checks: string[] };
 /** 아직 고르지 않은 변형안. withId는 합칠 상대 후보 */
 export type Variants = { kind: RefineKind; withId: string | null; items: Variant[] };
 /** 다듬은 기록. 되돌릴 수 있게 맨 처음 내용을 함께 둔다. */
-export type Refinement = {
+export type Refinement = ChangeDetail & {
   original: { title: string; problem: string; target: string; how?: string | null; twist?: string | null; research: Research };
   kind: RefineKind;
   change: string;
@@ -54,7 +56,7 @@ export type Candidate = {
   shortlisted: boolean;
   scores: CriterionScores | null;
   research: Research | null;
-  /** 쓰는 모습 두 문장. 다듬으면 비운다. */
+  /** 쓰는 모습 두 문장. 다듬으면 변형안의 것으로 바뀐다. */
   how?: string | null;
   /** 흔한 방법과 다른 점. 다듬은 후보는 refinement.change가 대신한다. */
   twist?: string | null;

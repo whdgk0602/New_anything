@@ -10,7 +10,7 @@ const profile = {
 const drafts = Array.from({ length: 5 }, (_, i) => ({ title: `후보${i + 1}`, problem: `문제${i + 1}`, target: '대학생' }));
 const app = (n: number): Competitor => ({ name: `앱${n}`, url: `https://${n}.com`, summary: 's' });
 const research = (...n: number[]): Research => ({ competitors: n.map(app), differentiation: '원래 차이', searchedAt: 't' });
-const variant = (n: number, checks: string[] = []) => ({ title: `변형${n}`, problem: `변형 문제${n}`, target: '알바생', change: `달라진 점${n}`, checks });
+const variant = (n: number, checks: string[] = []) => ({ title: `변형${n}`, problem: `변형 문제${n}`, target: '알바생', before: `전${n}`, after: `달라진 점${n}`, how: `장면${n}`, result: `결과${n}`, checks });
 const three = { variants: [variant(1, ['근무표를 구할 수 있는지']), variant(2), variant(3)] };
 const scores = { feasibility: 3, differentiation: 3, interest: 3 };
 
@@ -38,10 +38,18 @@ test('변형안 3개를 받아 저장하고, 아직 후보는 바꾸지 않는�
   expect(p.candidates[0].variants!.items).toHaveLength(3);
   const sent = llm.calls[1].user;
   for (const text of ['대상 좁히기', '후보1', '앱1', '우리 매장만', '"periodWeeks":8']) expect(sent).toContain(text);
+  for (const way of ['사람:', '때와 장소:', '경험:']) expect(sent).toContain(way); // 안마다 다른 방향
   expect(sent).not.toContain('후보2');
 });
 
-test('변형안이 3개가 아니면 503이고 저장하지 않는다', async () => {
+test('변형안이 2개만 와도 받고, 없는 번호로는 바꿀 수 없다', async () => {
+  const { post, read, ids } = await setup([{ variants: [variant(1), variant(2)] }]);
+  await post(`/candidates/${ids[0]}/variants`, { kind: 'change' }).expect(200);
+  await post(`/candidates/${ids[0]}/refine`, { index: 2 }).expect(400);
+  expect((await read()).candidates[0]).toMatchObject({ title: '후보1', variants: { items: [{ title: '변형1' }, { title: '변형2' }] } });
+});
+
+test('변형안이 1개뿐이면 503이고 저장하지 않는다', async () => {
   const { post, read, ids } = await setup([{ variants: [variant(1)] }]);
   await post(`/candidates/${ids[0]}/variants`, { kind: 'change' }).expect(503);
   expect((await read()).candidates[0].variants).toBeNull();
@@ -56,9 +64,9 @@ test('바꾸면 내용이 바뀌고 조사 결과를 이어받으며, 점수·�
   const p = await read();
   expect(p).toMatchObject({ step: 'refine', finalCandidateId: null, brief: null });
   expect(p.candidates[0]).toMatchObject({
-    title: '변형1', problem: '변형 문제1', target: '알바생', scores: null, variants: null,
+    title: '변형1', problem: '변형 문제1', target: '알바생', how: '장면1', scores: null, variants: null,
     research: { competitors: [app(1), app(9)], differentiation: '달라진 점1' },
-    refinement: { original: { title: '후보1', research: { differentiation: '원래 차이' } }, kind: 'narrow', change: '달라진 점1', checks: ['근무표를 구할 수 있는지'], merged: [] },
+    refinement: { original: { title: '후보1', research: { differentiation: '원래 차이' } }, kind: 'narrow', change: '달라진 점1', before: '전1', result: '결과1', checks: ['근무표를 구할 수 있는지'], merged: [] },
   });
   expect(p.candidates[1].scores).toEqual(scores);
   expect(p.candidates.some(c => c.shortlisted)).toBe(false);

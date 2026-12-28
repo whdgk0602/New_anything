@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { REFINE_KINDS, type Candidate, type ProjectView, type RefineKind } from '@idea/shared';
+import { REFINE_KINDS, type Candidate, type ChangeDetail, type ProjectView, type RefineKind } from '@idea/shared';
 import { applyVariant, createVariants, getProject, undoRefine } from '../api';
 import { ConfirmBox } from '../components/ConfirmBox';
 import { Empty } from '../components/Empty';
@@ -134,6 +134,7 @@ function RefineCard(props: {
         <h2 id={`f-${c.id}`} className="h2">{c.title}</h2>
         <p>{c.problem}</p>
         <p className="small sub">쓸 사람: {c.target}</p>
+        {c.how && <p className="small sub">이렇게 써요: {c.how}</p>}
       </div>
 
       {!c.refinement && c.twist && <p className="sub">다른 점: {c.twist}</p>}
@@ -141,7 +142,7 @@ function RefineCard(props: {
       {c.refinement && (
         <div className="differentiation">
           <h3>처음 아이디어: {c.refinement.original.title}</h3>
-          <p>{c.refinement.change}</p>
+          <ChangeRows item={c.refinement} />
           <Checks items={c.refinement.checks} />
           {!locked && (
             <button type="button" className="btn-link small" disabled={busy} onClick={() => request('undo')}>처음으로 되돌리기</button>
@@ -198,9 +199,9 @@ function RefineCard(props: {
               {c.variants.items.map((v, i) => (
                 <li key={i}>
                   <h3>{v.title}</h3>
-                  <p>{v.problem}</p>
+                  {!v.before && <p>{v.problem}</p>}
                   <p className="small sub">쓸 사람: {v.target}</p>
-                  <p><strong>달라진 점</strong> {v.change}</p>
+                  <ChangeRows item={v} />
                   <Checks items={v.checks} />
                   <button
                     type="button"
@@ -220,6 +221,18 @@ function RefineCard(props: {
       )}
       <ErrorBox error={error} />
     </section>
+  );
+}
+
+/** 바꾸기 전과 후를 나란히 보여 준다. 전 모습이 없는 옛 기록은 달라진 점만 보여 준다. */
+function ChangeRows({ item }: { item: ChangeDetail & { change: string; how?: string | null } }) {
+  return (
+    <dl className="change-rows">
+      {item.before && <div><dt>전</dt><dd className="sub">{item.before}</dd></div>}
+      <div><dt>{item.before ? '후' : '달라진 점'}</dt><dd><strong>{item.change}</strong></dd></div>
+      {item.how && <div><dt>이렇게 써요</dt><dd>{item.how}</dd></div>}
+      {item.result && <div><dt>그래서</dt><dd>{item.result}</dd></div>}
+    </dl>
   );
 }
 
