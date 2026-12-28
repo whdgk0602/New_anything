@@ -124,7 +124,7 @@ function RefineCard(props: {
       <ConfirmBox label="아이디어 바꾸기 확인" confirmText="바꾸기" onConfirm={() => change(what)} onCancel={() => setConfirming(null)}>
         아이디어가 바뀌면 이 후보의 점수가 지워져요.
         {view.finalCandidateId && <> 최종 아이디어도 다시 정해야 해요.</>}
-        {view.brief && <> 만들어 둔 기획서도 지워져요.</>}
+        {view.brief && <> 만들어 둔 기획서는 "이전 기획서"로 옮겨져요.</>}
       </ConfirmBox>
     );
 

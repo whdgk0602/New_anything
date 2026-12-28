@@ -93,6 +93,9 @@ export type Brief = {
   };
 };
 
+/** 새 기획서로 바뀌기 전의 기획서. 그때의 후보가 지워졌을 수 있어 보여 줄 것을 함께 담는다. */
+export type PastBrief = { id: string; createdAt: string; brief: Brief; decision: Decision | null; refinement: Refinement | null; checks: string[] };
+
 export type ProjectStep = 'profile' | 'reasons' | 'candidates' | 'research' | 'refine' | 'scoring' | 'brief';
 
 /** 최종 아이디어를 고른 순간의 기록. others는 점수가 높은 순서이고, weakest는 가장 낮은 기준(총점이 같거나 더 높았으면 null). */

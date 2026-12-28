@@ -69,6 +69,16 @@ CREATE TABLE IF NOT EXISTS weekly_topics (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- 새 기획서로 바뀌거나 비워지기 전의 기획서. 돌아가서 다시 해도 잃지 않게 한다.
+CREATE TABLE IF NOT EXISTS past_briefs (
+  id TEXT PRIMARY KEY,
+  seq BIGINT GENERATED ALWAYS AS IDENTITY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  content JSONB NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_past_briefs_project ON past_briefs(project_id, seq);
+
 -- 단계별 기록(events.ts). 어느 단계에서 멈췄는지 보려고 남기며, 적은 내용은 넣지 않는다.
 CREATE TABLE IF NOT EXISTS events (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

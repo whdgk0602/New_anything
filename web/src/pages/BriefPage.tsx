@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
-import { COPY, CRITERIA, DEMAND_LABEL, REFINE_KINDS, type Brief, type Decision, type ProjectView, type Refinement, type ValidationStatus } from '@idea/shared';
-import { generateBrief, getProject, saveBrief, type BriefBody } from '../api';
+import { COPY, CRITERIA, DEMAND_LABEL, REFINE_KINDS, type Brief, type Decision, type PastBrief, type ProjectView, type Refinement, type ValidationStatus } from '@idea/shared';
+import { generateBrief, getPastBriefs, getProject, saveBrief, type BriefBody } from '../api';
 import { Empty } from '../components/Empty';
+import { Journey } from '../components/Journey';
 import { ErrorBox, Notice } from '../components/ErrorBox';
 import { Spinner, Working } from '../components/Working';
 import { fitToPaper, type PaperFit } from '../paper';
@@ -61,12 +62,16 @@ export function BriefPage() {
   const [error, setError] = useState<unknown>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pasts, setPasts] = useState<PastBrief[]>([]);
+  /** 보고 있는 이전 기획서. 없으면 지금 기획서 */
+  const [past, setPast] = useState<PastBrief | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const [fit, setFit] = useState<PaperFit>({ density: 0, overflow: false });
 
   const load = () => {
     setLoadError(null);
     getProject(id).then(setView).catch(setLoadError);
+    getPastBriefs(id).then(setPasts).catch(() => {}); // 덤으로 보여 주는 것이라 못 읽어도 지금 기획서는 막지 않는다
   };
   useEffect(load, [id]);
 
@@ -75,14 +80,14 @@ export function BriefPage() {
   };
   // 내용이 바뀌면 화면에 그리기 전에 인쇄 높이를 다시 잰다. 글꼴이 늦게 오면 줄바꿈이 달라지므로 글꼴이 온 뒤에 한 번 더 잰다.
   useLayoutEffect(() => {
-    if (!view?.brief || draft) return;
+    if (!(past?.brief ?? view?.brief) || draft) return;
     let active = true;
     measure();
     document.fonts?.ready.then(() => active && measure());
     return () => {
       active = false;
     };
-  }, [view, draft]);
+  }, [view, draft, past]);
 
   function print() {
     flushSync(measure); // 인쇄 창이 열리면 화면이 멈추므로, 글자 크기를 먼저 반영한다
@@ -92,7 +97,17 @@ export function BriefPage() {
   if (loadError) return <ErrorBox error={loadError} onRetry={load} />;
   if (!view) return <p className="sub">불러오는 중…</p>;
 
-  const brief = view.brief;
+  const brief = past?.brief ?? view.brief;
+  const open = (p: PastBrief | null) => {
+    setPast(p);
+    window.scrollTo?.(0, 0);
+  };
+  const footer = (
+    <>
+      <PastBriefs items={pasts} current={past} onOpen={open} />
+      <Journey view={view} />
+    </>
+  );
 
   async function create() {
     setBusy(true);
@@ -125,12 +140,15 @@ export function BriefPage() {
             <Link className="btn btn-primary btn-small" to={`/p/${id}/scoring`}>점수 매기러 가기</Link>
           </Empty>
         )}
+        {footer}
       </section>
     );
   }
 
   const chosen = view.candidates.find(c => c.id === view.finalCandidateId);
-  const refined = chosen?.refinement;
+  const refined = past ? past.refinement : chosen?.refinement;
+  const decision = past ? past.decision : view.decision;
+  const checks = past ? past.checks : refined?.checks ?? chosen?.checks ?? [];
   const longSchedule = brief.schedule.length > LONG_SCHEDULE;
   const set = (key: keyof Draft, value: string) => setDraft(d => (d ? { ...d, [key]: value } : d));
 
@@ -162,12 +180,18 @@ export function BriefPage() {
   return (
     <div className="stack brief-page">
       <div className="brief-bar no-print">
-        <h1>기획서</h1>
+        <h1>{past ? '이전 기획서' : '기획서'}</h1>
         {!draft && (
           <div className="actions-row">
-            <button type="button" className="btn btn-soft btn-small on-bg" onClick={startEdit}>
-              수정
-            </button>
+            {past ? (
+              <button type="button" className="btn btn-soft btn-small on-bg" onClick={() => open(null)}>
+                {view.brief ? '지금 기획서로' : '돌아가기'}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-soft btn-small on-bg" onClick={startEdit}>
+                수정
+              </button>
+            )}
             <button type="button" className="btn btn-primary btn-small" onClick={print}>
               PDF로 저장
             </button>
@@ -290,10 +314,10 @@ export function BriefPage() {
 
           {/* 근거는 저장된 조사·응답 데이터로 채운다. 수정 중에도 그대로 보이고, 사용자가 고칠 수 없다. */}
           <dl className="brief-rows evidence">
-            {view.decision && (
+            {decision && (
               <div className="wide">
                 <dt>이 아이디어를 고른 이유</dt>
-                <dd><DecisionRecord d={view.decision} refined={refined} checks={brief.risks?.length ? [] : refined?.checks ?? chosen?.checks ?? []} /></dd>
+                <dd><DecisionRecord d={decision} refined={refined} checks={brief.risks?.length ? [] : checks} /></dd>
               </div>
             )}
             <div className="wide brief-tile">
@@ -330,7 +354,31 @@ export function BriefPage() {
           </dl>
         </article>
       </div>
+      {!draft && footer}
     </div>
+  );
+}
+
+/** 새로 만들거나 앞 단계를 바꾸면서 물러난 기획서. 보기와 PDF 저장만 된다. */
+function PastBriefs({ items, current, onOpen }: { items: PastBrief[]; current: PastBrief | null; onOpen: (p: PastBrief) => void }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="tile form-tile no-print" aria-labelledby="past-title">
+      <div>
+        <h2 id="past-title" className="h2">이전 기획서</h2>
+        <p className="small sub">새로 만들거나 앞 단계를 바꾸면 여기에 남아요. 최근 10개까지 보관해요.</p>
+      </div>
+      <ul className="past-briefs">
+        {items.map(p => (
+          <li key={p.id}>
+            <span>{p.brief.title} <span className="small sub">{new Date(p.createdAt).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}까지</span></span>
+            <button type="button" className="btn btn-soft btn-small" aria-label={`${p.brief.title} 이전 기획서 보기`} disabled={current?.id === p.id} onClick={() => onOpen(p)}>
+              {current?.id === p.id ? '보는 중' : '보기'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -332,6 +332,23 @@ li:nth-child(4n+4) > .found .found-icon { background: #fbe3e0; }
 .rank-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .badge { font-size: var(--text-small); font-weight: 600; color: var(--sub); }
 
+/* 이전 기획서와 여기까지 온 기록 */
+.past-briefs { display: flex; flex-direction: column; gap: 12px; }
+.past-briefs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.past-briefs .btn { flex: none; }
+.journey { gap: 16px; }
+.journey > div:last-child { display: flex; flex-direction: column; gap: 10px; }
+.journey .tile { padding: 0; }
+.journey summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--tap); padding: 16px 24px; cursor: pointer; list-style: none; }
+.journey summary::-webkit-details-marker { display: none; }
+.journey summary::after { content: ''; width: 8px; height: 8px; margin-left: auto; border: solid var(--sub); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.journey details[open] summary::after { transform: rotate(-135deg); }
+.journey-name { font-weight: 700; }
+.journey-body { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 0 24px 24px; }
+.journey-body dl { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.journey-body dt { font-size: var(--text-small); font-weight: 600; color: var(--sub); }
+.journey-body dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+
 /* 기획서: 안쪽 크기는 모두 em이라 글자 크기 하나로 종이 전체가 함께 줄어든다. 인쇄 규칙은 print.css */
 .brief-page { max-width: 794px; margin: 0 auto; gap: 24px; }
 .brief-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }

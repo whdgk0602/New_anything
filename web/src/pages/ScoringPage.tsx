@@ -205,7 +205,7 @@ export function ScoringPage() {
 
       {confirming === 'rank' && (
         <ConfirmBox label="점수 바꾸기 확인" confirmText="순위 다시 매기기" onConfirm={rank} onCancel={() => setConfirming(null)}>
-          점수를 바꾸면 만들어 둔 기획서가 지워지고, 아이디어를 다시 정해야 해요.
+          점수를 바꾸면 아이디어를 다시 정해야 해요. 만들어 둔 기획서는 "이전 기획서"로 옮겨져요.
         </ConfirmBox>
       )}
 
@@ -249,7 +249,7 @@ export function ScoringPage() {
                           </label>
                         }
                       >
-                        {hasBrief ? '이미 만든 기획서가 있어요. 새 초안을 만들면 고친 내용까지 지워져요.' : '이 아이디어로 한 장 기획서를 만들어요.'}
+                        {hasBrief ? '새 초안을 만들어요. 지금 기획서는 "이전 기획서"에 남아요.' : '이 아이디어로 한 장 기획서를 만들어요.'}
                       </ConfirmBox>
                     )}
                   </div>

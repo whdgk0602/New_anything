@@ -6,8 +6,10 @@ import { emptyProjectView, renderAt } from './utils';
 
 vi.mock('../src/api', async importOriginal => {
   const actual = await importOriginal<typeof import('../src/api')>();
-  return { ...actual, getProject: vi.fn(), saveBrief: vi.fn(), generateBrief: vi.fn() };
+  return { ...actual, getProject: vi.fn(), saveBrief: vi.fn(), generateBrief: vi.fn(), getPastBriefs: vi.fn() };
 });
+
+beforeEach(() => { vi.mocked(api.getPastBriefs).mockReset().mockResolvedValue([]); });
 
 const brief = (over: Partial<Brief> = {}): Brief => ({
   title: '동아리 회비 정산',
@@ -58,6 +60,45 @@ describe('기획서', () => {
     await user.type(box, '새 위험 -> 새 대비');
     await user.click(screen.getByRole('button', { name: '저장' }));
     expect(api.saveBrief).toHaveBeenCalledWith('x', expect.objectContaining({ later: ['알림'], risks: [{ risk: '새 위험', plan: '새 대비' }] }));
+  });
+
+  const pastOne = { id: 'p1', createdAt: '2026-12-28T05:00:00Z', brief: brief({ title: '옛 아이디어', problem: '옛 문제' }), decision: null, refinement: null, checks: [] };
+
+  test('이전 기획서를 열어 보고 지금 기획서로 돌아온다. 이전 것은 고칠 수 없다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief());
+    vi.mocked(api.getPastBriefs).mockResolvedValue([pastOne]);
+    const { user } = renderAt('/p/x/brief');
+    await user.click(await screen.findByRole('button', { name: '옛 아이디어 이전 기획서 보기' }));
+    expect(screen.getByText('옛 문제')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '수정' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'PDF로 저장' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '지금 기획서로' }));
+    expect(screen.getByText('총무가 회비를 손으로 정리한다.')).toBeInTheDocument();
+  });
+
+  test('지금 기획서가 없어도 이전 기획서를 볼 수 있다', async () => {
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief(null, { finalCandidateId: null }));
+    vi.mocked(api.getPastBriefs).mockResolvedValue([pastOne]);
+    const { user } = renderAt('/p/x/brief');
+    await user.click(await screen.findByRole('button', { name: '옛 아이디어 이전 기획서 보기' }));
+    expect(screen.getByText('옛 문제')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '돌아가기' }));
+    expect(screen.getByText('아직 아이디어를 고르지 않았어요.')).toBeInTheDocument();
+  });
+
+  test('여기까지 온 기록에서 적은 것과 고른 것을 보고, 단계로 돌아갈 수 있다', async () => {
+    const c = { projectId: 'x', problem: 'p', target: 't', shortlisted: false, scores: null, research: null };
+    vi.mocked(api.getProject).mockResolvedValue(viewWithBrief(brief(), {
+      profile: { answers: { recentHassle: '회비를 매번 확인함', appRegret: '', repeatInefficiency: '', interests: '' }, experience: '', constraints: { periodWeeks: 6, budgetKrw: 10000, skills: ['React'], skillLevel: 'beginner', hoursPerWeek: 5, teamSize: 2 } },
+      reasons: { items: [], chosen: [{ answer: 'a', reason: '말하기 민망하다' }] },
+      candidates: [{ ...c, id: 'c1', title: '고른 것', interested: true }, { ...c, id: 'c2', title: '안 고른 것', interested: false }],
+    }));
+    renderAt('/p/x/brief');
+    expect(await screen.findByText('회비를 매번 확인함')).toBeInTheDocument();
+    for (const text of ['6주 · 1인당 주 5시간 · 2명 · 예산 10,000원 · 처음 배우는 중 · React', '말하기 민망하다', '2개 중 1개 고름', '안 고른 것']) expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText('자주 쓰는 앱에서 아쉬운 점은?')).not.toBeInTheDocument(); // 답하지 않은 질문
+    for (const [name, step] of [['질문에 적은 것부터 다시', 'profile'], ['고른 이유부터 다시', 'reasons'], ['후보부터 다시', 'candidates'], ['다듬은 것부터 다시', 'refine']])
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/p/x/${step}`);
   });
 
   describe('고른 이유', () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_WEIGHTS, type Candidate, type DemandAnswer, type Project, type ProjectSummary, type ProjectView, type SurveyView } from '@idea/shared';
+import { DEFAULT_WEIGHTS, type Candidate, type DemandAnswer, type PastBrief, type Project, type ProjectSummary, type ProjectView, type SurveyView } from '@idea/shared';
 
 import type { Queryable } from './db';
 import { computeDemand } from '../flow/demand';
@@ -237,4 +237,32 @@ async function toSurveyView(q: Queryable, survey: SurveyRow): Promise<SurveyView
     results,
     comments: responses.map(r => r.comment).filter((c): c is string => !!c),
   };
+}
+
+/** 보관하는 이전 기획서 수. 넘으면 오래된 것부터 지운다. */
+const MAX_PAST_BRIEFS = 10;
+
+/** 지금 기획서를 이전 기획서로 옮겨 적는다. 기획서를 비우거나 새로 만들기 직전에, 같은 트랜잭션에서 부른다. */
+export async function archiveBrief(q: Queryable, project: ProjectView): Promise<void> {
+  if (!project.brief) return;
+  const chosen = project.candidates.find(c => c.id === project.finalCandidateId);
+  const content = {
+    brief: project.brief,
+    decision: project.decision ?? null,
+    refinement: chosen?.refinement ?? null,
+    checks: chosen?.refinement?.checks ?? chosen?.checks ?? [],
+  };
+  await q.query('INSERT INTO past_briefs (id, project_id, content, created_at) VALUES ($1, $2, $3, $4)', [randomUUID(), project.id, json(content), new Date().toISOString()]);
+  await q.query(
+    'DELETE FROM past_briefs WHERE project_id = $1 AND id NOT IN (SELECT id FROM past_briefs WHERE project_id = $1 ORDER BY seq DESC LIMIT $2)',
+    [project.id, MAX_PAST_BRIEFS],
+  );
+}
+
+/** 최근에 바뀐 것부터. */
+export async function listPastBriefs(q: Queryable, projectId: string): Promise<PastBrief[]> {
+  const rows = await q.query<{ id: string; created_at: string; content: Omit<PastBrief, 'id' | 'createdAt'> }>(
+    'SELECT id, created_at, content FROM past_briefs WHERE project_id = $1 ORDER BY seq DESC', [projectId],
+  );
+  return rows.map(r => ({ id: r.id, createdAt: r.created_at, ...r.content }));
 }

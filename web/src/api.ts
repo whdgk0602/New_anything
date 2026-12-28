@@ -1,4 +1,4 @@
-import type { WeeklyTopics, Brief, ChosenReason, CriterionScores, Profile, ProjectSummary, ProjectView, PublicSurvey, RefineKind, ResponseBody, Weights } from '@idea/shared';
+import type { WeeklyTopics, Brief, ChosenReason, CriterionScores, Profile, PastBrief, ProjectSummary, ProjectView, PublicSurvey, RefineKind, ResponseBody, Weights } from '@idea/shared';
 
 /** 서버가 돌려준 오류. message는 화면에 그대로 보여줄 한국어 문구다. */
 export class ApiFailure extends Error {
@@ -54,6 +54,7 @@ export const saveScores = (id: string, body: { weights: Weights; scores: Record<
   request<ProjectView & { ranking: Ranking }>('PUT', `/projects/${id}/scores`, body);
 export const chooseFinal = (id: string, candidateId: string, reason: string) => request<ProjectView>('POST', `/projects/${id}/final`, { candidateId, reason });
 export const generateBrief = (id: string) => request<ProjectView>('POST', `/projects/${id}/brief/generate`);
+export const getPastBriefs = (id: string) => request<PastBrief[]>('GET', `/projects/${id}/past-briefs`);
 export const saveBrief = (id: string, body: BriefBody) => request<ProjectView>('PUT', `/projects/${id}/brief`, body);
 
 // 수요 검증 링크

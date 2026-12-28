@@ -1,7 +1,7 @@
 import { Router, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { COPY, type Candidate, type ProjectView } from '@idea/shared';
-import { clearShortlist, closeSurvey, createProject, createSurvey, deleteSurvey, getCandidateOwner, getProject, listProjects, replaceCandidates, updateCandidate, updateProject } from '../db/repo';
+import { archiveBrief, clearShortlist, closeSurvey, createProject, createSurvey, deleteSurvey, getCandidateOwner, getProject, listPastBriefs, listProjects, replaceCandidates, updateCandidate, updateProject } from '../db/repo';
 import { ApiError } from '../errors';
 import type { DB } from '../db/db';
 import type { LlmClient } from '../llm/client';
@@ -120,6 +120,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
       if (!project.survey?.candidateIds.every(cid => keepIds.includes(cid))) await deleteSurvey(tx, project.id);
       // 최종 아이디어를 남겼으면 기획서도 그대로다.
       const finalKept = project.finalCandidateId !== null && keepIds.includes(project.finalCandidateId);
+      if (!finalKept) await archiveBrief(tx, project);
       await updateProject(tx, project.id, { ...(!finalKept && { step: 'candidates', finalCandidateId: null, brief: null }), ...(project.reasons && { reasons: { ...project.reasons, chosen } }) });
     });
     res.json(await view(req, project.id));
@@ -197,6 +198,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
       await clearShortlist(tx, project.id);
       await updateCandidate(tx, candidate.id, { ...patch, variants: null, scores: null });
       for (const p of partners) await updateCandidate(tx, p.id, { interested: p.interested });
+      await archiveBrief(tx, project);
       await updateProject(tx, project.id, { step: 'refine', finalCandidateId: null, brief: null });
     });
   }
@@ -275,6 +277,7 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
         await updateCandidate(tx, c.id, { scores: ids.has(c.id) ? scores[c.id] : null, shortlisted: shortlist.has(c.id) });
       }
       // 점수가 바뀌면 이전 최종 선택과 기획서는 근거가 달라지므로 비운다.
+      await archiveBrief(tx, project);
       await updateProject(tx, project.id, { weights, step: 'scoring', finalCandidateId: null, brief: null });
     });
     res.json({ ...(await view(req, project.id)), ranking });
@@ -290,7 +293,10 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     if (!candidate?.shortlisted && !only) throw new ApiError(400, 'NOT_SHORTLISTED', '상위 후보 중에서 골라 주세요.');
     // 다른 아이디어로 바꾸면 이전 기획서를 비운다. 남겨 두면 새 초안을 만들다 실패했을 때 옛 기획서가 새 선택의 것처럼 보인다.
     const changed = candidateId !== project.finalCandidateId;
-    await updateProject(db, project.id, { finalCandidateId: candidateId, step: 'brief', decision: makeDecision(project, candidateId, reason), ...(changed && { brief: null }) });
+    await db.transaction(async tx => {
+      if (changed) await archiveBrief(tx, project);
+      await updateProject(tx, project.id, { finalCandidateId: candidateId, step: 'brief', decision: makeDecision(project, candidateId, reason), ...(changed && { brief: null }) });
+    });
     res.json(await view(req, project.id));
   });
 
@@ -298,8 +304,16 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     const project = await loadProject(req);
     if (!project.finalCandidateId) throw new ApiError(400, 'FINAL_REQUIRED', '먼저 아이디어 1개를 골라 주세요.');
     const brief = await generateBrief(project, llm);
-    await updateProject(db, project.id, { brief });
+    await db.transaction(async tx => {
+      await archiveBrief(tx, project); // 새 초안이 나온 뒤에만 옮긴다. AI가 실패하면 지금 기획서가 그대로 남는다
+      await updateProject(tx, project.id, { brief });
+    });
     res.json(await view(req, project.id));
+  });
+
+  router.get('/projects/:id/past-briefs', async (req, res) => {
+    const project = await loadProject(req);
+    res.json(await listPastBriefs(db, project.id));
   });
 
   router.put('/projects/:id/brief', async (req, res) => {

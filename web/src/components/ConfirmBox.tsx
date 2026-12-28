@@ -32,7 +32,7 @@ export function RegenerateWarning({ view }: { view: ProjectView }) {
         ? `고른 후보 ${picked.size}개와 조사 결과는 그대로 두고, 나머지만 새 후보로 바꿔요.`
         : '지금 후보가 모두 새 후보로 바뀌어요. 남기고 싶은 후보는 먼저 골라 두세요.'}
       {respondents > 0 && <> 모은 응답 {respondents}명도 함께 사라져요.</>}
-      {hasBrief && <> 만들어 둔 기획서도 지워져요.</>}
+      {hasBrief && <> 만들어 둔 기획서는 "이전 기획서"로 옮겨져요.</>}
     </>
   );
 }

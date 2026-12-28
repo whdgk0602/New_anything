@@ -1,5 +1,6 @@
 import type { Candidate, DemandAnswer } from '@idea/shared';
 import request from 'supertest';
+import { archiveBrief } from '../src/db/repo';
 import { researchAll, testApp } from './helpers';
 
 const profile = {
@@ -166,4 +167,45 @@ test('다른 아이디어로 바꾸면 이전 기획서를 비우고, 같은 아
   const other = made.candidates.find((c: Candidate) => c.shortlisted && c.id !== made.finalCandidateId);
   const changed = await agent.post(`/api/projects/${id}/final`).send({ candidateId: other.id }).expect(200);
   expect(changed.body.brief).toBeNull();
+});
+
+describe('이전 기획서', () => {
+  type T = Awaited<ReturnType<typeof projectAtFinal>>;
+  const past = async (t: T) => (await t.agent.get(`/api/projects/${t.id}/past-briefs`).expect(200)).body;
+  async function made() {
+    const t = await projectAtFinal(goodBrief);
+    await t.agent.post(`/api/projects/${t.id}/brief/generate`).expect(200);
+    await t.agent.put(`/api/projects/${t.id}/brief`).send({ ...goodBrief, problem: '고친 문제' }).expect(200);
+    return t;
+  }
+
+  test('점수를 바꾸면 고친 내용과 고른 기록까지 그대로 옮겨진다. 수정만으로는 쌓이지 않는다', async () => {
+    const t = await made();
+    expect(await past(t)).toEqual([]);
+    const s = { feasibility: 2, differentiation: 2, interest: 2 };
+    const { body } = await t.agent.put(`/api/projects/${t.id}/scores`).send({ weights: W3, scores: Object.fromEntries(t.ids.map(i => [i, s])) }).expect(200);
+    expect(body.brief).toBeNull();
+    expect(await past(t)).toMatchObject([{ brief: { title: '후보1', problem: '고친 문제' }, decision: { rank: 1, count: 3 }, refinement: null }]);
+  });
+
+  test('새 초안이 나오면 옮기고, AI가 실패하면 지금 기획서가 그대로 남는다', async () => {
+    const t = await made();
+    await t.agent.post(`/api/projects/${t.id}/brief/generate`).expect(503);
+    expect(await past(t)).toEqual([]);
+    expect((await t.agent.get(`/api/projects/${t.id}`)).body.brief.problem).toBe('고친 문제');
+  });
+
+  test('다른 아이디어로 정하거나 후보를 다시 받아도 남고, 남의 것은 볼 수 없다', async () => {
+    const t = await made();
+    await t.agent.post(`/api/projects/${t.id}/final`).send({ candidateId: t.ids[1] }).expect(200);
+    expect(await past(t)).toHaveLength(1);
+    await request(t.app).get(`/api/projects/${t.id}/past-briefs`).expect(404);
+  });
+
+  test('최근 10개만 보관한다', async () => {
+    const t = await made();
+    const project = (await t.agent.get(`/api/projects/${t.id}`)).body;
+    for (let i = 0; i < 12; i++) await archiveBrief(t.db, { ...project, brief: { ...project.brief, problem: `${i}` } });
+    expect((await past(t)).map((p: { brief: { problem: string } }) => p.brief.problem)).toEqual(['11', '10', '9', '8', '7', '6', '5', '4', '3', '2']);
+  });
 });
