@@ -26,6 +26,7 @@ test('고르거나 직접 적은 이유로 후보를 받고, 5개를 채우면 �
   vi.mocked(api.getProject).mockResolvedValue(base({ reasons: { items, chosen: [] } }));
   const { user } = renderAt('/p/x/reasons');
   const go = await screen.findByRole('button', { name: '후보 받기' });
+  expect(screen.getByRole('link', { name: '질문' })).toHaveAttribute('aria-current', 'step'); // 이유는 질문 단계에 든다
   expect(go).toBeDisabled();
   await user.click(screen.getByRole('checkbox', { name: '민망해서 미룬다' }));
   await user.click(screen.getByRole('checkbox', { name: '적어 두지 않는다' }));

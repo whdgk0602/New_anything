@@ -1,4 +1,4 @@
-import { NavLink, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 
 const STEPS = [
   { path: 'profile', label: '질문' },
@@ -24,9 +24,9 @@ export function StepNav() {
       <ol className="steps">
         {STEPS.map((s, i) => (
           <li key={s.path}>
-            <NavLink to={`/p/${id}/${s.path}`} aria-current={i === current ? 'step' : undefined} data-state={i < current ? 'done' : 'todo'}>
+            <Link to={`/p/${id}/${s.path}`} aria-current={i === current ? 'step' : undefined} data-state={i < current ? 'done' : 'todo'}>
               {s.label}
-            </NavLink>
+            </Link>
           </li>
         ))}
       </ol>

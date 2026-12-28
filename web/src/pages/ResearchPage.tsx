@@ -47,7 +47,7 @@ export function ResearchPage() {
                     {c.research!.competitors.map(comp => (
                       <li key={comp.url}>
                         <div className="found">
-                          <span className="found-icon" aria-hidden="true">{[...comp.name.trim()][0]}</span>
+                          <span className="found-icon" aria-hidden="true">{[...comp.name.replace(/\p{Cf}/gu, '').trim()][0]}</span>
                           <div className="found-text">
                             <p>
                               <a href={comp.url} target="_blank" rel="noreferrer">

@@ -105,6 +105,15 @@ describe('createTavilySearch', () => {
   }, 2000);
 });
 
+test('이름에서 보이지 않는 글자를 뺀다', async () => {
+  const url = 'https://a.com';
+  const [r] = await researchCandidates([{ title: 't', problem: 'p', target: 't' }], {
+    llm: { completeJson: async () => ({ results: [{ no: 1, competitors: [{ url, summary: 's' }], differentiation: '' }] }) } as never,
+    search: { search: async () => [{ title: '\u200EFridgeTrack ', url, snippet: 's' }] },
+  });
+  expect(r.competitors[0].name).toBe('FridgeTrack');
+});
+
 describe('POST /api/projects/:id/research', () => {
   const profile = {
     answers: { recentHassle: '회비 정산', appRegret: '', repeatInefficiency: '', interests: '' },

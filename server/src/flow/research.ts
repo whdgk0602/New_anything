@@ -77,7 +77,8 @@ function pickReal(picked: { url: string; summary: string }[], results: SearchRes
     const source = byUrl.get(item.url);
     if (!source || seen.has(item.url) || !/^https?:\/\//i.test(source.url)) continue; // 링크로 열 수 있는 http(s)만 남긴다
     seen.add(item.url);
-    competitors.push({ name: source.title, url: source.url, summary: item.summary });
+    // 검색 제목에는 글자 방향 표시처럼 보이지 않는 글자가 섞여 온다
+    competitors.push({ name: source.title.replace(/\p{Cf}/gu, '').trim(), url: source.url, summary: item.summary });
   }
   return competitors;
 }

@@ -14,8 +14,9 @@ const VALIDATION_TEXT: Record<ValidationStatus, string> = {
   conducted: COPY.validationConducted,
 };
 
-/** 이보다 길면 일정이 가로 전체를 두 칸으로 쓴다. */
+/** 줄 수나 한 줄의 글자가 이보다 많으면 기능과 일정이 가로 전체를 두 칸으로 쓴다. 한 장에 들어가기 쉬워진다. */
 const LONG_SCHEDULE = 10;
+const LONG_TASK = 24;
 
 const OVERFLOW_NOTICE = '내용이 길어서 A4 한 장을 넘어요. 지금 저장하면 다음 장으로 이어져요. 한 장에 맞추려면 "수정"에서 내용을 줄여 주세요.';
 
@@ -149,7 +150,7 @@ export function BriefPage() {
   const refined = past ? past.refinement : chosen?.refinement;
   const decision = past ? past.decision : view.decision;
   const checks = past ? past.checks : refined?.checks ?? chosen?.checks ?? [];
-  const longSchedule = brief.schedule.length > LONG_SCHEDULE;
+  const longSchedule = brief.schedule.length > LONG_SCHEDULE || brief.schedule.some(s => s.task.length > LONG_TASK);
   const set = (key: keyof Draft, value: string) => setDraft(d => (d ? { ...d, [key]: value } : d));
 
   function startEdit() {
@@ -343,7 +344,7 @@ export function BriefPage() {
                         <a href={c.url} target="_blank" rel="noreferrer">
                           {c.name}
                         </a>
-                        <span className="url"> {c.url}</span>
+                        <span className="url"> {readableUrl(c.url)}</span>
                         {c.summary && <p className="summary">{c.summary}</p>}
                       </li>
                     ))}
@@ -380,6 +381,15 @@ function PastBriefs({ items, current, onOpen }: { items: PastBrief[]; current: P
       </ul>
     </section>
   );
+}
+
+/** 주소 속 한글(%EB%83…)을 풀어 짧고 읽기 쉽게 보여 준다. 링크는 원래 주소를 그대로 쓴다. */
+function readableUrl(url: string): string {
+  try {
+    return decodeURI(url);
+  } catch {
+    return url;
+  }
 }
 
 const CRITERION_LABEL = Object.fromEntries([...CRITERIA, { key: 'demand', label: DEMAND_LABEL }].map(c => [c.key, c.label]));
