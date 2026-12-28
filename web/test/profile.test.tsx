@@ -37,7 +37,7 @@ test('입력한 내용으로 저장하고 이유를 받은 뒤 이유 화면으�
     wish: '',
     answers: { recentHassle: '회비 정산', appRegret: '', repeatInefficiency: '', interests: '' },
     experience: '',
-    constraints: { periodWeeks: 6, budgetKrw: 0, skills: ['React', 'Node.js'], skillLevel: 'intermediate' },
+    constraints: { periodWeeks: 6, budgetKrw: 0, hoursPerWeek: 10, teamSize: 1, skills: ['React', 'Node.js'], skillLevel: 'intermediate' },
   });
   expect(api.generateReasons).toHaveBeenCalledWith('x');
 });

@@ -8,6 +8,9 @@ export type QuestionKey = 'recentHassle' | 'appRegret' | 'repeatInefficiency' | 
 export type Constraints = {
   periodWeeks: number;
   budgetKrw: number;
+  /** 한 사람이 일주일에 쓸 수 있는 시간과 함께할 인원. 묻기 전에 저장한 기록에는 없다. */
+  hoursPerWeek?: number;
+  teamSize?: number;
   skills: string[];
   skillLevel: 'beginner' | 'intermediate' | 'advanced';
 };
@@ -76,6 +79,12 @@ export type Brief = {
   differentiation: string;
   scope: string[];
   schedule: { week: number; task: string }[];
+  /** 아래 세 칸은 나중에 생겼다. 전에 만든 기획서에는 없다. */
+  /** 이번에는 만들지 않고 미룬 기능 */
+  later?: string[];
+  risks?: { risk: string; plan: string }[];
+  /** 일정을 짤 때의 조건 */
+  basis?: { hoursPerWeek: number; teamSize: number };
   evidence: {
     competitors: Competitor[];
     validationStatus: ValidationStatus;

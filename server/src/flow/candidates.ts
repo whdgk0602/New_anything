@@ -13,6 +13,8 @@ export const profileSchema = z.object({
   constraints: z.object({
     periodWeeks: z.number().int().min(1, '기간은 1~52주로 적어 주세요.').max(52, '기간은 1~52주로 적어 주세요.'),
     budgetKrw: z.number().int().min(0, '예산은 0원 이상으로 적어 주세요.'),
+    hoursPerWeek: z.number().int().min(1, '시간은 1~80시간으로 적어 주세요.').max(80, '시간은 1~80시간으로 적어 주세요.').optional(),
+    teamSize: z.number().int().min(1, '인원은 1~10명으로 적어 주세요.').max(10, '인원은 1~10명으로 적어 주세요.').optional(),
     skills: z.array(z.string().trim().min(1).max(50)).max(20),
     skillLevel: z.enum(['beginner', 'intermediate', 'advanced']),
   }),
@@ -43,7 +45,8 @@ const SYSTEM_PROMPT = `너는 뻔한 아이디어를 싫어하는 서비스 기�
 - reason은 사용자가 직접 고른 것이라 그대로 믿는다. 비어 있으면 answer 밑에 있을 만한 이유를 스스로 하나 정하고 시작한다.
 - 항목의 slots 하나마다 후보를 하나씩, 순서대로 만든다. slot의 angle이 그 후보가 이유를 없애는 방법이고, field에서 같은 이유를 이미 해결한 규칙을 하나 빌려온다. 후보끼리 사용자가 하는 일과 화면이 분명히 달라야 하고, 말만 바꾼 후보를 만들지 않는다. 먼저 from에 "분야: 그 규칙과 그것이 통하는 까닭"을 쓰고, 그 규칙을 이 상황에 옮긴다. 이름이나 겉모습만 흉내 내면 안 된다.
 - 게시판, 매칭, 기록 공유, 단순 알림, 현황판, 목록 만들기는 금지다. 서로 다른 항목을 억지로 섞지 않는다.
-- 조건(기간 periodWeeks, 예산 budgetKrw, 기술 skills와 skillLevel) 안에서 핵심 기능 하나로 만들 수 있어야 한다. 실제 돈이나 쿠폰 지급, 제휴, 센서, 구할 수 없는 데이터에 기대지 않는다.
+- 조건(기간 periodWeeks, 한 사람의 주당 시간 hoursPerWeek, 인원 teamSize, 예산 budgetKrw, 기술 skills와 skillLevel) 안에서 핵심 기능 하나로 만들 수 있어야 한다. 실제 돈이나 쿠폰 지급, 제휴, 센서, 구할 수 없는 데이터에 기대지 않는다.
+- 가입자가 많이 모여야 쓸모가 생기는 서비스는 금지다. 혼자나 이미 아는 한 팀만 써도 첫날부터 쓸모가 있어야 한다. 사용자를 벌주거나 지금보다 더 번거롭게 만들지 않는다.
 - title은 무엇을 하는지 바로 알 수 있는 쉬운 말로, 규칙이 드러나게 25자 이내로 쓴다(예: "산 지 사흘째 재료로 저녁 정하기"). 빌려온 분야의 이름을 넣지 않는다. problem은 누가 언제 왜 불편한지 한 문장. target은 주로 쓸 사람. how는 사용자가 하는 일과 화면에 나오는 것을 두 문장으로. twist는 "보통은 ~하지만, 이건 ~한다".
 - checks: 만들기 전에 사용자가 직접 확인해야 할 것(연동이 허용되는지, 데이터를 구할 수 있는지, 권한이나 비용)을 0~2개, 각각 짧은 한 문장으로. 된다거나 안 된다고 단정하지 않는다.
 출력은 {"candidates":[{"from":"","title":"","problem":"","target":"","how":"","twist":"","checks":[""]}]} 형식의 JSON만 쓴다.`;

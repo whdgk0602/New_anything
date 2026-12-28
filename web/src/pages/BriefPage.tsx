@@ -18,9 +18,10 @@ const LONG_SCHEDULE = 10;
 
 const OVERFLOW_NOTICE = '내용이 길어서 A4 한 장을 넘어요. 지금 저장하면 다음 장으로 이어져요. 한 장에 맞추려면 "수정"에서 내용을 줄여 주세요.';
 
+const RISK_FORMAT_ERROR = '위험과 대비는 한 줄에 "위험 → 대비"처럼 적어 주세요.';
 const SCHEDULE_FORMAT_ERROR = '일정은 한 줄에 "1주차: 할 일"처럼 적어 주세요.';
 
-type Draft = { problem: string; target: string; differentiation: string; scope: string; schedule: string; reason: string };
+type Draft = { problem: string; target: string; differentiation: string; scope: string; schedule: string; later: string; risks: string; reason: string };
 
 const toDraft = (b: Brief, reason: string): Draft => ({
   problem: b.problem,
@@ -28,20 +29,28 @@ const toDraft = (b: Brief, reason: string): Draft => ({
   differentiation: b.differentiation,
   scope: b.scope.join('\n'),
   schedule: b.schedule.map(s => `${s.week}주차: ${s.task}`).join('\n'),
+  later: (b.later ?? []).join('\n'),
+  risks: (b.risks ?? []).map(r => `${r.risk} → ${r.plan}`).join('\n'),
   reason,
 });
 
 const lines = (text: string) => text.split('\n').map(l => l.trim()).filter(Boolean);
 
-/** 편집 문구를 서버로 보낼 기획서 본문으로 바꾼다. 일정 줄 형식이 틀리면 null. */
-function toBody(d: Draft): BriefBody | null {
+/** 편집 문구를 서버로 보낼 기획서 본문으로 바꾼다. 줄 형식이 틀리면 알릴 문구를 돌려준다. */
+function toBody(d: Draft): BriefBody | string {
   const schedule: BriefBody['schedule'] = [];
   for (const line of lines(d.schedule)) {
     const m = /^(\d+)\s*(?:주차)?\s*[:：]\s*(.+)$/.exec(line);
-    if (!m) return null;
+    if (!m) return SCHEDULE_FORMAT_ERROR;
     schedule.push({ week: Number(m[1]), task: m[2].trim() });
   }
-  return { problem: d.problem, target: d.target, differentiation: d.differentiation, scope: lines(d.scope), schedule };
+  const risks: NonNullable<BriefBody['risks']> = [];
+  for (const line of lines(d.risks)) {
+    const m = /^(.+?)\s*(?:→|->)\s*(.+)$/.exec(line);
+    if (!m) return RISK_FORMAT_ERROR;
+    risks.push({ risk: m[1], plan: m[2] });
+  }
+  return { later: lines(d.later), risks, problem: d.problem, target: d.target, differentiation: d.differentiation, scope: lines(d.scope), schedule };
 }
 
 export function BriefPage() {
@@ -134,8 +143,8 @@ export function BriefPage() {
   async function save(e: FormEvent) {
     e.preventDefault();
     const body = toBody(draft!);
-    if (!body) {
-      setFormError(SCHEDULE_FORMAT_ERROR);
+    if (typeof body === 'string') {
+      setFormError(body);
       return;
     }
     setFormError(null);
@@ -198,8 +207,16 @@ export function BriefPage() {
                 <textarea className="input" rows={5} value={draft.scope} onChange={e => set('scope', e.target.value)} />
               </label>
               <label className="field">
+                <span>나중에 만들 것 (한 줄에 하나)</span>
+                <textarea className="input" rows={2} value={draft.later} onChange={e => set('later', e.target.value)} />
+              </label>
+              <label className="field">
                 <span>일정 (한 줄에 "주차: 할 일")</span>
                 <textarea className="input" rows={6} value={draft.schedule} onChange={e => set('schedule', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>위험과 대비 (한 줄에 "위험 → 대비")</span>
+                <textarea className="input" rows={4} value={draft.risks} onChange={e => set('risks', e.target.value)} />
               </label>
               {view.decision && (
                 <label className="field">
@@ -240,10 +257,11 @@ export function BriefPage() {
                       <li key={i}>{s}</li>
                     ))}
                   </ul>
+                  {!!brief.later?.length && <p className="later"><strong>나중에</strong> {brief.later.join(', ')}</p>}
                 </dd>
               </div>
               <div className={longSchedule ? 'wide' : undefined}>
-                <dt>일정</dt>
+                <dt>일정{brief.basis && ` (한 사람이 주 ${brief.basis.hoursPerWeek}시간, ${brief.basis.teamSize}명 기준)`}</dt>
                 <dd>
                   <ol className="schedule">
                     {brief.schedule.map((s, i) => (
@@ -255,6 +273,18 @@ export function BriefPage() {
                   </ol>
                 </dd>
               </div>
+              {!!brief.risks?.length && (
+                <div className="wide">
+                  <dt>위험과 대비</dt>
+                  <dd>
+                    <ul className="risks">
+                      {brief.risks.map((r, i) => (
+                        <li key={i}><strong>{r.risk}</strong> <span>→ {r.plan}</span></li>
+                      ))}
+                    </ul>
+                  </dd>
+                </div>
+              )}
             </dl>
           )}
 
@@ -263,7 +293,7 @@ export function BriefPage() {
             {view.decision && (
               <div className="wide">
                 <dt>이 아이디어를 고른 이유</dt>
-                <dd><DecisionRecord d={view.decision} refined={refined} checks={refined?.checks ?? chosen?.checks ?? []} /></dd>
+                <dd><DecisionRecord d={view.decision} refined={refined} checks={brief.risks?.length ? [] : refined?.checks ?? chosen?.checks ?? []} /></dd>
               </div>
             )}
             <div className="wide brief-tile">

@@ -12,6 +12,8 @@ type Form = {
   experience: string;
   periodWeeks: string;
   budgetKrw: string;
+  hoursPerWeek: string;
+  teamSize: string;
   skills: string;
   skillLevel: Constraints['skillLevel'];
 };
@@ -22,6 +24,8 @@ const EMPTY: Form = {
   experience: '',
   periodWeeks: '8',
   budgetKrw: '0',
+  hoursPerWeek: '10',
+  teamSize: '1',
   skills: '',
   skillLevel: 'intermediate',
 };
@@ -33,6 +37,8 @@ function fromProfile(p: Profile): Form {
     experience: p.experience,
     periodWeeks: String(p.constraints.periodWeeks),
     budgetKrw: String(p.constraints.budgetKrw),
+    hoursPerWeek: String(p.constraints.hoursPerWeek ?? EMPTY.hoursPerWeek),
+    teamSize: String(p.constraints.teamSize ?? EMPTY.teamSize),
     skills: p.constraints.skills.join(', '),
     skillLevel: p.constraints.skillLevel,
   };
@@ -46,6 +52,8 @@ function toProfile(f: Form): Profile {
     constraints: {
       periodWeeks: Number(f.periodWeeks),
       budgetKrw: Number(f.budgetKrw),
+      hoursPerWeek: Number(f.hoursPerWeek),
+      teamSize: Number(f.teamSize),
       skills: f.skills.split(',').map(s => s.trim()).filter(Boolean),
       skillLevel: f.skillLevel,
     },
@@ -140,6 +148,16 @@ export function ProfilePage() {
           <label className="field">
             <span>예산(원)</span>
             <input type="number" inputMode="numeric" className="input num" min={0} step={1000} value={form.budgetKrw} disabled={busy} onChange={e => setForm({ ...form, budgetKrw: e.target.value })} />
+          </label>
+        </div>
+        <div className="field-pair">
+          <label className="field">
+            <span>1인당 주간 시간</span>
+            <input type="number" inputMode="numeric" className="input num" min={1} max={80} value={form.hoursPerWeek} disabled={busy} onChange={e => setForm({ ...form, hoursPerWeek: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>인원(나 포함)</span>
+            <input type="number" inputMode="numeric" className="input num" min={1} max={10} value={form.teamSize} disabled={busy} onChange={e => setForm({ ...form, teamSize: e.target.value })} />
           </label>
         </div>
         <label className="field">

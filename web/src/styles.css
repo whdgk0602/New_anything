@@ -361,6 +361,11 @@ li:nth-child(4n+4) > .found .found-icon { background: #fbe3e0; }
 .validation-source { margin-top: .6em; font-size: .93em; color: var(--sub); }
 .validation-comments li::before { content: '“'; }
 .validation-comments li::after { content: '”'; }
+/* 확인할 것은 위험과 대비에 이미 들어 있다 */
+.risks { display: flex; flex-direction: column; gap: .2em; }
+.risks li, .later { line-height: inherit; }
+.risks strong, .later strong { font-weight: 600; }
+.later { margin-top: .3em; color: var(--sub); }
 .decision-reason { font-weight: 600; }
 .decision-reason::before { content: '“'; }
 .decision-reason::after { content: '”'; }

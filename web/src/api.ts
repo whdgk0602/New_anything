@@ -27,7 +27,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export type Ranking = { id: string; total: number }[];
-export type BriefBody = Pick<Brief, 'problem' | 'target' | 'differentiation' | 'scope' | 'schedule'> & { reason?: string };
+export type BriefBody = Pick<Brief, 'problem' | 'target' | 'differentiation' | 'scope' | 'schedule' | 'later' | 'risks'> & { reason?: string };
 
 export const createProject = () => request<ProjectView>('POST', '/projects');
 export const listProjects = () => request<ProjectSummary[]>('GET', '/projects');

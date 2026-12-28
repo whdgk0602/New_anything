@@ -12,7 +12,7 @@ import { applyBodySchema, generateVariants, refineCandidate, variantsBodySchema 
 import { pickShortlist, rankCandidates, scoresBodySchema } from '../flow/scoring';
 import { briefDraftSchema, generateBrief } from '../flow/brief';
 import { makeDecision, reasonSchema } from '../flow/decision';
-import { chosenSchema, generateReasons } from '../flow/reasons';
+import { chosenSchema, filledAnswers, generateReasons } from '../flow/reasons';
 import { createWeeklyTopics } from '../flow/topics';
 import { track } from '../events';
 import { ensureSession } from '../session';
@@ -88,8 +88,8 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
   router.put('/projects/:id/profile', track(db, 'profile'), async (req, res) => {
     const project = await loadProject(req);
     const profile = parseBody(profileSchema, req.body, 'INVALID_PROFILE');
-    // 답변이 그대로면 받아 둔 이유를 지켜 AI 횟수를 아낀다. 이미 후보가 있으면 새로 받기 전까지 단계를 되돌리지 않는다.
-    const same = JSON.stringify(profileSchema.safeParse(project.profile).data) === JSON.stringify(profile);
+    // 답변이 그대로면 받아 둔 이유를 지켜 AI 횟수를 아낀다(이유는 조건을 보지 않는다). 이미 후보가 있으면 새로 받기 전까지 단계를 되돌리지 않는다.
+    const same = project.profile !== null && JSON.stringify(filledAnswers(project.profile)) === JSON.stringify(filledAnswers(profile));
     await updateProject(db, project.id, { profile, ...(!same && { reasons: null }), ...(project.candidates.length === 0 && { step: 'reasons' }) });
     res.json(await view(req, project.id));
   });

@@ -49,10 +49,31 @@ test('AI에는 최종 후보와 프로필만 보낸다', async () => {
   expect(user).not.toContain('후보2');
 });
 
-test('기간을 넘는 주차 일정은 버리고 주차 순으로 정렬한다', async () => {
+test('기간을 넘는 주차 일정은 버리고, 빠진 첫 주와 마지막 주를 채워 주차 순으로 정렬한다', async () => {
   const { agent, id } = await projectAtFinal({ ...goodBrief, schedule: [{ week: 8, task: 'x' }, { week: 9, task: 'y' }, { week: 2, task: 'z' }] });
   const res = await agent.post(`/api/projects/${id}/brief/generate`);
-  expect(res.body.brief.schedule).toEqual([{ week: 2, task: 'z' }, { week: 8, task: 'x' }]);
+  expect(res.body.brief.schedule).toEqual([{ week: 1, task: expect.stringContaining('확인') }, { week: 2, task: 'z' }, { week: 8, task: 'x' }]);
+});
+
+test('가진 시간보다 많은 기능은 나중에 만들 것으로 옮긴다', async () => {
+  // 8주 × 10시간, 프로젝트 경험 있음 → 3개
+  const { agent, id, llm } = await projectAtFinal({ ...goodBrief, scope: ['a', 'b', 'c', 'd'], later: ['e'] });
+  const { body } = await agent.post(`/api/projects/${id}/brief/generate`).expect(200);
+  expect(body.brief).toMatchObject({ scope: ['a', 'b', 'c'], later: ['d', 'e'] });
+  expect(llm.calls.at(-1)!.user).toContain('"maxFeatures":3');
+});
+
+test('AI가 빠뜨린 확인할 것도 위험과 대비에 들어간다', async () => {
+  const t = await projectAtFinal({ ...goodBrief, risks: [{ no: 2, risk: '알림이 막힐 수 있다', plan: '1주차에 보내 본다' }] });
+  await t.db.query('UPDATE candidates SET checks_json = $1 WHERE id = $2', [JSON.stringify(['입금 내역을 받을 수 있는지', '알림을 보낼 수 있는지']), t.ids[0]]);
+  const { body } = await t.agent.post(`/api/projects/${t.id}/brief/generate`).expect(200);
+  expect(body.brief.risks).toEqual([
+    { risk: '입금 내역을 받을 수 있는지', plan: expect.stringContaining('1주차') },
+    { risk: '알림이 막힐 수 있다', plan: '1주차에 보내 본다' },
+  ]);
+  const risks = [{ risk: '고친 위험', plan: '고친 대비' }];
+  const saved = await t.agent.put(`/api/projects/${t.id}/brief`).send({ ...goodBrief, risks, later: [] }).expect(200);
+  expect(saved.body.brief).toMatchObject({ risks, later: [] });
 });
 
 test('AI 형식이 틀리면 503이고 기획서는 비어 있다', async () => {

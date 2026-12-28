@@ -39,6 +39,27 @@ describe('기획서', () => {
     expect(screen.getByText('실제 사용자 검증: 미실시')).toBeInTheDocument();
   });
 
+  test('위험과 대비, 나중에 만들 것, 일정의 기준을 보여주고 고칠 수 있다', async () => {
+    const full = viewWithBrief(brief({ later: ['알림'], risks: [{ risk: '내역을 못 받을 수 있다', plan: '직접 입력하게 한다' }], basis: { hoursPerWeek: 5, teamSize: 2 } }));
+    vi.mocked(api.getProject).mockResolvedValue(full);
+    vi.mocked(api.saveBrief).mockReset().mockResolvedValue(full);
+    const { user } = renderAt('/p/x/brief');
+    expect(await screen.findByText('내역을 못 받을 수 있다')).toBeInTheDocument();
+    expect(screen.getByText('→ 직접 입력하게 한다')).toBeInTheDocument();
+    expect(screen.getByText('일정 (한 사람이 주 5시간, 2명 기준)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '수정' }));
+    const box = screen.getByRole('textbox', { name: /위험과 대비/ });
+    await user.clear(box);
+    await user.type(box, '대비 없는 줄');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(api.saveBrief).not.toHaveBeenCalled();
+    expect(screen.getByText(/"위험 → 대비"처럼/)).toBeInTheDocument();
+    await user.clear(box);
+    await user.type(box, '새 위험 -> 새 대비');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(api.saveBrief).toHaveBeenCalledWith('x', expect.objectContaining({ later: ['알림'], risks: [{ risk: '새 위험', plan: '새 대비' }] }));
+  });
+
   describe('고른 이유', () => {
     const research = { competitors: [], differentiation: '', searchedAt: 't' };
     const decided = (over: Partial<ProjectView> = {}): ProjectView => viewWithBrief(brief(), {
@@ -100,7 +121,7 @@ describe('기획서', () => {
     await user.type(problem, '새 문제');
     await user.click(screen.getByRole('button', { name: '저장' }));
     expect(api.saveBrief).toHaveBeenCalledWith('x', {
-      problem: '새 문제',
+      problem: '새 문제', later: [], risks: [],
       target: '대학 동아리 총무',
       differentiation: '동아리 단위 정산에 특화',
       scope: ['회비 요청', '납부 확인'],
