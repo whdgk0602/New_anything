@@ -21,18 +21,21 @@ beforeEach(() => {
   vi.mocked(api.generateCandidates).mockReset().mockResolvedValue(emptyProjectView);
 });
 
-test('고르거나 직접 적은 이유로 후보를 받고, 3개를 채우면 더 고를 수 없다', async () => {
+test('고르거나 직접 적은 이유로 후보를 받고, 5개를 채우면 더 고를 수 없다', async () => {
+  const items = base().reasons!.items.map((i, n) => (n === 0 ? { ...i, options: [...i.options, '이유 셋', '이유 넷'] } : i));
+  vi.mocked(api.getProject).mockResolvedValue(base({ reasons: { items, chosen: [] } }));
   const { user } = renderAt('/p/x/reasons');
   const go = await screen.findByRole('button', { name: '후보 받기' });
   expect(go).toBeDisabled();
   await user.click(screen.getByRole('checkbox', { name: '민망해서 미룬다' }));
   await user.click(screen.getByRole('checkbox', { name: '적어 두지 않는다' }));
   await user.type(screen.getByLabelText('1번 답변의 이유 직접 적기'), '깜빡한다');
-  expect(screen.getByText('3개 선택 (최대 3개)')).toBeInTheDocument();
+  for (const name of ['이유 셋', '이유 넷']) await user.click(screen.getByRole('checkbox', { name }));
+  expect(screen.getByText('5개 선택 (최대 5개)')).toBeInTheDocument();
   expect(screen.getByRole('checkbox', { name: '총무만 손해 본다' })).toBeDisabled();
   await user.click(go);
   expect(api.generateCandidates).toHaveBeenCalledWith('x', [
-    { answer: A, reason: '민망해서 미룬다' }, { answer: B, reason: '적어 두지 않는다' }, { answer: A, reason: '깜빡한다' },
+    { answer: A, reason: '민망해서 미룬다' }, { answer: B, reason: '적어 두지 않는다' }, { answer: A, reason: '이유 셋' }, { answer: A, reason: '이유 넷' }, { answer: A, reason: '깜빡한다' },
   ]);
   expect(await screen.findByRole('heading', { name: '후보 고르기' })).toBeInTheDocument();
 });
@@ -50,7 +53,7 @@ test('고르지 않고도 후보를 받을 수 있고, 실패하면 고른 것�
 test('전에 고른 이유를 채워 두고, 이미 받은 후보가 있으면 확인한 뒤에만 새로 받는다', async () => {
   vi.mocked(api.getProject).mockResolvedValue(base({
     reasons: { ...base().reasons!, chosen: [{ answer: A, reason: '총무만 손해 본다' }, { answer: B, reason: '직접 쓴 것' }] },
-    candidates: [{ id: 'c1', projectId: 'x', title: '후보', problem: 'p', target: 't', interested: true, shortlisted: false, scores: null, research: null }],
+    candidates: [{ id: 'c1', projectId: 'x', title: '후보', problem: 'p', target: 't', interested: false, shortlisted: false, scores: null, research: null }],
     survey: { id: 's', closed: false, candidateIds: ['c1'], respondents: 4, results: {}, comments: [] },
   }));
   const { user } = renderAt('/p/x/reasons');

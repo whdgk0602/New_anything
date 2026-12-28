@@ -30,8 +30,7 @@ export function CandidatesPage() {
   if (!view) return <p className="sub">불러오는 중…</p>;
 
   const selected = view.candidates.filter(c => c.interested).length;
-  const respondents = view.survey?.respondents ?? 0;
-  const canResearch = selected >= 3 && selected <= 5;
+  const canResearch = selected >= 1 && selected <= 5;
 
   const mark = (candidateId: string, interested: boolean) =>
     setView(v => v && { ...v, candidates: v.candidates.map(c => (c.id === candidateId ? { ...c, interested } : c)) });
@@ -63,7 +62,7 @@ export function CandidatesPage() {
     setConfirming(false);
     setBusy('regenerate');
     setError(null);
-    await saver.flush();
+    if (!(await saver.flush())) return setBusy(null); // 저장 못 한 선택은 남겨 둘 수 없으므로 먼저 보게 한다
     try {
       setView(await generateCandidates(id));
     } catch (err) {
@@ -75,7 +74,7 @@ export function CandidatesPage() {
   const regenerateButton = (
     <button type="button" className="btn btn-soft btn-small on-bg" disabled={busy !== null || confirming} onClick={() => setConfirming(true)}>
       {busy === 'regenerate' ? <Spinner /> : <RefreshIcon />}
-      {busy === 'regenerate' ? 'AI가 후보를 만들고 있어요…' : '후보 다시 받기'}
+      {busy === 'regenerate' ? 'AI가 후보를 만들고 있어요…' : selected > 0 ? '나머지만 다시 받기' : '후보 다시 받기'}
     </button>
   );
 
@@ -85,7 +84,7 @@ export function CandidatesPage() {
         <div className="page-head">
           <h1>후보 고르기</h1>
           {view.candidates.length > 0 && (
-            <p className="sub">끌리는 후보를 3~5개 표시하면, 실제 웹에서 비슷한 서비스를 찾아 드려요.</p>
+            <p className="sub">끌리는 후보를 1~5개 표시하면, 실제 웹에서 비슷한 서비스를 찾아 드려요.</p>
           )}
         </div>
         {view.candidates.length > 0 && regenerateButton}
@@ -93,7 +92,7 @@ export function CandidatesPage() {
 
       {confirming && (
         <ConfirmBox label="후보 다시 받기 확인" confirmText="새 후보 받기" onConfirm={regenerate} onCancel={() => setConfirming(false)}>
-          <RegenerateWarning respondents={respondents} hasBrief={view.brief !== null} />
+          <RegenerateWarning view={view} />
         </ConfirmBox>
       )}
 
@@ -139,7 +138,7 @@ export function CandidatesPage() {
           {busy !== null && <Working />}
           <div className="dock">
             <p className="num status" role="status">
-              {selected}개 선택 (3~5개)
+              {selected}개 선택 (1~5개)
             </p>
             <button type="button" className="btn btn-primary btn-wrap" disabled={!canResearch || busy !== null} onClick={research}>
               {busy === 'research' && <Spinner />}

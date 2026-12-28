@@ -107,12 +107,20 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     if (!project.profile) throw new ApiError(400, 'PROFILE_REQUIRED', '먼저 질문에 답해 주세요.');
     // reasons를 보내지 않으면(후보 다시 받기) 전에 고른 이유를 그대로 쓴다.
     const chosen = parseBody(candidatesBodySchema, req.body ?? {}, 'INVALID_REASONS').reasons ?? project.reasons?.chosen ?? [];
-    const drafts = await generateCandidates(project.profile, chosen, llm); // 실패하면 여기서 끝나서 아무것도 바뀌지 않는다
+    // 고른 후보는 남긴다. 합치기로 숨은 상대도 남겨야 되돌리기가 된다.
+    const picked = project.candidates.filter(c => c.interested);
+    const partners = new Set(picked.flatMap(c => c.refinement?.merged.map(m => m.id) ?? []));
+    const kept = project.candidates.filter(c => c.interested || partners.has(c.id));
+    const keepIds = kept.map(c => c.id);
+    const titles = (cs: Candidate[]) => cs.map(c => c.title);
+    const drafts = await generateCandidates(project.profile, chosen, llm, { shown: titles(project.candidates), kept: titles(kept) }); // 실패하면 여기서 끝나서 아무것도 바뀌지 않는다
     await db.transaction(async tx => {
-      await replaceCandidates(tx, project.id, drafts);
-      // 옛 후보로 만든 응답 링크는 새 후보와 맞지 않는다. 링크와 응답을 함께 지운다.
-      await deleteSurvey(tx, project.id);
-      await updateProject(tx, project.id, { step: 'candidates', finalCandidateId: null, brief: null, ...(project.reasons && { reasons: { ...project.reasons, chosen } }) });
+      await replaceCandidates(tx, project.id, drafts, keepIds);
+      // 응답 링크에 있던 후보가 하나라도 사라지면 응답이 맞지 않는다. 그때만 링크와 응답을 함께 지운다.
+      if (!project.survey?.candidateIds.every(cid => keepIds.includes(cid))) await deleteSurvey(tx, project.id);
+      // 최종 아이디어를 남겼으면 기획서도 그대로다.
+      const finalKept = project.finalCandidateId !== null && keepIds.includes(project.finalCandidateId);
+      await updateProject(tx, project.id, { ...(!finalKept && { step: 'candidates', finalCandidateId: null, brief: null }), ...(project.reasons && { reasons: { ...project.reasons, chosen } }) });
     });
     res.json(await view(req, project.id));
   });
@@ -128,8 +136,8 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
   router.post('/projects/:id/research', track(db, 'research'), aiLimit, async (req, res) => {
     const project = await loadProject(req);
     const interested = project.candidates.filter(c => c.interested);
-    if (interested.length < 3 || interested.length > 5) {
-      throw new ApiError(400, 'SELECT_3_TO_5', '관심 있는 후보를 3~5개 골라 주세요.');
+    if (interested.length < 1 || interested.length > 5) {
+      throw new ApiError(400, 'SELECT_1_TO_5', '관심 있는 후보를 1~5개 골라 주세요.');
     }
     // 아직 조사하지 않은 후보만 한꺼번에 조사한다.
     if (researching.has(project.id)) {
@@ -164,12 +172,11 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     return { project, candidate };
   }
 
-  /** 합칠 상대. 합친 뒤에도 비교할 후보가 2개 이상 남아야 한다. */
+  /** 합칠 상대. 고르고 조사한 다른 후보여야 한다. */
   function findPartner(project: ProjectView, candidate: Candidate, withId: string | null | undefined): Candidate {
     const interested = project.candidates.filter(c => c.interested);
     const partner = interested.find(c => c.id === withId && c.id !== candidate.id && c.research);
     if (!partner) throw new ApiError(400, 'PARTNER_REQUIRED', '합칠 후보를 다시 골라 주세요.');
-    if (interested.length < 3) throw new ApiError(400, 'TOO_FEW_TO_MERGE', '합치기는 고른 후보가 3개 이상일 때 할 수 있어요.');
     return partner;
   }
 
@@ -277,7 +284,10 @@ export function projectRoutes(deps: Deps, opts: { aiLimit: RequestHandler; secur
     const project = await loadProject(req);
     const { candidateId, reason } = parseBody(finalSchema, req.body, 'INVALID_BODY');
     const candidate = project.candidates.find(c => c.id === candidateId);
-    if (!candidate?.shortlisted) throw new ApiError(400, 'NOT_SHORTLISTED', '상위 후보 중에서 골라 주세요.');
+    // 고른 후보가 하나뿐이면 비교할 것이 없으므로 점수 없이 정할 수 있다.
+    const interested = project.candidates.filter(c => c.interested);
+    const only = interested.length === 1 && interested[0].id === candidateId && interested[0].research !== null;
+    if (!candidate?.shortlisted && !only) throw new ApiError(400, 'NOT_SHORTLISTED', '상위 후보 중에서 골라 주세요.');
     // 다른 아이디어로 바꾸면 이전 기획서를 비운다. 남겨 두면 새 초안을 만들다 실패했을 때 옛 기획서가 새 선택의 것처럼 보인다.
     const changed = candidateId !== project.finalCandidateId;
     await updateProject(db, project.id, { finalCandidateId: candidateId, step: 'brief', decision: makeDecision(project, candidateId, reason), ...(changed && { brief: null }) });

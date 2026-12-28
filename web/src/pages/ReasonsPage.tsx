@@ -7,7 +7,7 @@ import { Empty } from '../components/Empty';
 import { ErrorBox } from '../components/ErrorBox';
 import { Spinner, Working } from '../components/Working';
 
-const MAX = 3;
+const MAX = 5;
 
 /** 불편이 계속되는 이유를 고른다. 후보는 적은 불편이 아니라 여기서 고른 이유에서 나온다. */
 export function ReasonsPage() {
@@ -115,7 +115,7 @@ export function ReasonsPage() {
       {busy && <Working />}
       {confirming && (
         <ConfirmBox label="후보 다시 받기 확인" confirmText="새 후보 받기" onConfirm={() => send(confirming)} onCancel={() => setConfirming(null)}>
-          <RegenerateWarning respondents={view.survey?.respondents ?? 0} hasBrief={view.brief !== null} />
+          <RegenerateWarning view={view} />
         </ConfirmBox>
       )}
       <div className="actions-center">

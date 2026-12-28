@@ -1,4 +1,5 @@
 import { dropCliches, dropRepeats } from '../src/flow/candidates';
+import { updateCandidate, updateProject } from '../src/db/repo';
 import { testApp } from './helpers';
 import request from 'supertest';
 
@@ -86,6 +87,56 @@ test('후보를 다시 만들면 이전 최종 선택과 기획서를 비운다'
   expect(res.body.brief).toBeNull();
 });
 
+describe('나머지만 다시 받기', () => {
+  const named = (...titles: string[]) => ({ candidates: titles.map(title => ({ title, problem: 'p', target: 't' })) });
+  const first = named('냉장고 재료로 저녁', '회비 걷는 순서', '신발 바꿀 때', '대타 카드');
+  const next = named('회비 걷는 순서', '빨래 돌리는 날', '약 먹을 시간', '택배 받는 사람', '대타 카드');
+  async function setup() {
+    const t = await withProfile([first, next]);
+    const { body } = await t.agent.post(`/api/projects/${t.id}/candidates/generate`).expect(200);
+    const ids: string[] = body.candidates.map((c: { id: string }) => c.id);
+    return { ...t, ids, again: () => t.agent.post(`/api/projects/${t.id}/candidates/generate`).expect(200) };
+  }
+
+  test('고른 후보는 조사 결과까지 남고 앞에 온다. 이미 본 후보는 다시 나오지 않는다', async () => {
+    const { db, ids, llm, again } = await setup();
+    const research = { competitors: [], differentiation: 'd', searchedAt: 't' };
+    await updateCandidate(db, ids[2], { interested: true, research });
+    const { body } = await again();
+    expect(body.candidates.map((c: { title: string }) => c.title)).toEqual(['신발 바꿀 때', '빨래 돌리는 날', '약 먹을 시간', '택배 받는 사람']);
+    expect(body.candidates[0]).toMatchObject({ id: ids[2], interested: true, research });
+    expect(JSON.parse(llm.calls[1].user).avoid).toHaveLength(4);
+  });
+
+  test('최종 아이디어를 남기면 기획서도 남고, 고르지 않았으면 비운다', async () => {
+    for (const keep of [true, false]) {
+      const { db, id, ids, again } = await setup();
+      await updateCandidate(db, ids[0], { interested: keep });
+      await updateProject(db, id, { step: 'brief', finalCandidateId: ids[0], brief: { title: 'x', evidence: {} } as never });
+      const { body } = await again();
+      expect([body.step, body.finalCandidateId, body.brief?.title]).toEqual(keep ? ['brief', ids[0], 'x'] : ['candidates', null, undefined]);
+    }
+  });
+
+  test('응답 링크의 후보를 모두 남기면 응답도 남는다', async () => {
+    for (const keep of [true, false]) {
+      const { agent, db, id, ids, again } = await setup();
+      for (const cid of ids.slice(0, 2)) await updateCandidate(db, cid, { interested: true, research: { competitors: [], differentiation: '', searchedAt: 't' } });
+      await agent.post(`/api/projects/${id}/survey`).expect(200);
+      if (!keep) await updateCandidate(db, ids[1], { interested: false });
+      expect((await again()).body.survey === null).toBe(!keep);
+    }
+  });
+
+  test('합치기로 숨은 상대도 남아 되돌릴 수 있다', async () => {
+    const { db, ids, again } = await setup();
+    const research = { competitors: [], differentiation: 'd', searchedAt: 't' };
+    await updateCandidate(db, ids[0], { interested: true, research, refinement: { original: { title: 'o', problem: 'p', target: 't', research }, kind: 'merge', change: 'c', checks: [], merged: [{ id: ids[1], title: '회비' }] } });
+    const { body } = await again();
+    expect(body.candidates.slice(0, 2).map((c: { id: string }) => c.id)).toEqual([ids[0], ids[1]]);
+  });
+});
+
 test('관심 표시는 자기 세션 후보만 바꿀 수 있다', async () => {
   const { app, agent, id } = await withProfile([{ candidates: drafts(5) }]);
   const { body } = await agent.post(`/api/projects/${id}/candidates/generate`);
@@ -169,6 +220,24 @@ describe('진짜 이유', () => {
     expect(llm.calls.slice(1).map(c => JSON.parse(c.user).items)).toEqual([...reasons, ...reasons].map(r => [{ ...r, slots: expect.any(Array) }]));
   });
 
+  test('이유를 5개 골라도 세 번만 묻고, 이유가 모두 들어간다', async () => {
+    const { agent, llm, id } = await withProfile(Array(3).fill({ candidates: drafts(4) }));
+    const reasons = [1, 2, 3, 4, 5].map(n => ({ answer, reason: `이유${n}` }));
+    await agent.post(`/api/projects/${id}/candidates/generate`).send({ reasons }).expect(200);
+    const asks = llm.calls.map(c => JSON.parse(c.user).items as { reason: string; slots: unknown[] }[]);
+    expect(asks).toHaveLength(3);
+    expect(asks.flat().map(i => i.reason).sort()).toEqual(reasons.map(r => r.reason));
+    for (const items of asks) expect(items.reduce((n, i) => n + i.slots.length, 0)).toBe(4);
+  });
+
+  test('한자나 일본어가 섞인 이유와 후보는 뺀다', async () => {
+    const { agent, id } = await withProfile([{ items: [{ no: 1, reasons: ['어디 있는지分から서 연다', '민망해서 미룬다'] }] }, { candidates: [...drafts(3), { ...drafts(4)[3], how: '나머지旧 버전' }] }]);
+    const { body } = await agent.post(`/api/projects/${id}/reasons/generate`).expect(200);
+    expect(body.reasons.items[0].options).toEqual(['민망해서 미룬다']);
+    const made = await agent.post(`/api/projects/${id}/candidates/generate`).expect(200);
+    expect(made.body.candidates).toHaveLength(3);
+  });
+
   test('이유가 하나면 서로 다른 관점으로 두 번 묻는다', async () => {
     const { agent, llm, id } = await withProfile([{ candidates: drafts(4) }, { candidates: drafts(4) }]);
     await agent.post(`/api/projects/${id}/candidates/generate`).send({ reasons: [{ answer, reason: '민망해서 미룬다' }] }).expect(200);
@@ -188,10 +257,10 @@ describe('진짜 이유', () => {
     expect(dropCliches(t('가', '대타 매칭', '재료 알림', '나', '다', '회비 게시판'))).toEqual(t('가', '나', '다', '대타 매칭', '재료 알림'));
   });
 
-  test('이유는 3개까지, 100자까지', async () => {
+  test('이유는 5개까지, 100자까지', async () => {
     const { agent, id } = await withProfile([]);
     const send = (reasons: unknown) => agent.post(`/api/projects/${id}/candidates/generate`).send({ reasons });
-    expect((await send(Array(4).fill({ answer, reason: 'x' }))).status).toBe(400);
+    expect((await send(Array(6).fill({ answer, reason: 'x' }))).status).toBe(400);
     expect((await send([{ answer, reason: '가'.repeat(101) }])).status).toBe(400);
   });
 

@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import type { Profile, ReasonItem } from '@idea/shared';
 import type { LlmClient } from '../llm/client';
+import { dropForeign } from './text';
 
 const MAX_REASON = 100;
-export const MAX_CHOSEN = 3;
+export const MAX_CHOSEN = 5;
 
 export const chosenSchema = z
   .array(z.object({
@@ -40,6 +41,6 @@ export async function generateReasons(profile: Profile, llm: LlmClient): Promise
   // AI가 빠뜨린 답변도 직접 적을 수 있게 빈 목록으로 남긴다.
   return answers.map((answer, i) => ({
     answer,
-    options: [...new Set(items.find(x => x.no === i + 1)?.reasons.filter(r => r && r.length <= MAX_REASON) ?? [])].slice(0, 3),
+    options: dropForeign([...new Set(items.find(x => x.no === i + 1)?.reasons.filter(r => r && r.length <= MAX_REASON) ?? [])], 1).slice(0, 3),
   }));
 }

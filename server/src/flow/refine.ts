@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Candidate, Profile, RefineKind, Research, Variant } from '@idea/shared';
 import type { LlmClient } from '../llm/client';
+import { dropForeign } from './text';
 
 const VARIANT_COUNT = 3;
 /** 무료 모델이 하나를 빠뜨려도 고를 수 있으면 받는다. 거르면 하루 횟수만 쓰고 아무것도 주지 못한다. */
@@ -98,7 +99,7 @@ export async function generateVariants(
     ].join('\n\n'),
     schema: answerSchema,
   });
-  return variants.slice(0, VARIANT_COUNT).map(({ after, before, how, result, checks, ...v }) => ({
+  return dropForeign(variants, MIN_VARIANTS).slice(0, VARIANT_COUNT).map(({ after, before, how, result, checks, ...v }) => ({
     ...v, change: after, before: before || null, how: how || null, result: result || null,
     checks: checks.filter(Boolean).slice(0, MAX_CHECKS),
   }));

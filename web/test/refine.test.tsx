@@ -5,7 +5,7 @@ import { emptyProjectView, renderAt } from './utils';
 
 vi.mock('../src/api', async importOriginal => {
   const actual = await importOriginal<typeof import('../src/api')>();
-  return { ...actual, getProject: vi.fn(), createVariants: vi.fn(), applyVariant: vi.fn(), undoRefine: vi.fn() };
+  return { ...actual, getProject: vi.fn(), createVariants: vi.fn(), applyVariant: vi.fn(), undoRefine: vi.fn(), chooseFinal: vi.fn(), generateBrief: vi.fn() };
 });
 
 const research = { competitors: [{ name: '알바대타', url: 'https://a.com', summary: 's' }], differentiation: 'd', searchedAt: 't' };
@@ -60,7 +60,7 @@ test('전 모습이 없는 옛 변형안은 달라진 점으로 보여준다', a
   expect(a.queryByText('후')).not.toBeInTheDocument();
 });
 
-test('합치기는 상대를 골라야 하고, 고른 후보가 2개면 할 수 없다', async () => {
+test('합치기는 상대를 골라야 하고, 고른 후보가 1개면 할 수 없다', async () => {
   vi.mocked(api.getProject).mockResolvedValue(view([cand('a'), cand('b'), cand('c')]));
   vi.mocked(api.createVariants).mockReturnValue(new Promise(() => {}));
   const { user, unmount } = renderAt('/p/x/refine');
@@ -73,9 +73,24 @@ test('합치기는 상대를 골라야 하고, 고른 후보가 2개면 할 수 
   expect(within(await card('후보b')).getByRole('radio', { name: '대상 좁히기' })).toBeDisabled(); // 한 번에 하나만
   unmount();
 
-  vi.mocked(api.getProject).mockResolvedValue(view([cand('a'), cand('b')]));
+  vi.mocked(api.getProject).mockResolvedValue(view([cand('a'), cand('b', { interested: false })]));
   renderAt('/p/x/refine');
   expect(within(await card('후보a')).getByRole('radio', { name: '다른 후보와 합치기' })).toBeDisabled();
+});
+
+test('고른 후보가 하나면 다듬기와 점수 화면 모두에서 바로 기획서를 만든다', async () => {
+  vi.mocked(api.getProject).mockResolvedValue(view([cand('a'), cand('b', { interested: false })]));
+  vi.mocked(api.chooseFinal).mockResolvedValue(view([]));
+  vi.mocked(api.generateBrief).mockResolvedValue(view([]));
+  const scoring = renderAt('/p/x/scoring');
+  expect(await screen.findByRole('button', { name: '이 아이디어로 기획서 만들기' })).toBeInTheDocument();
+  scoring.unmount();
+  const { user } = renderAt('/p/x/refine');
+  await user.type(await screen.findByLabelText('고른 이유를 한 줄로 남겨 주세요 (선택)'), '자주 겪어서');
+  expect(screen.queryByRole('link', { name: '점수 매기러 가기' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '이 아이디어로 기획서 만들기' }));
+  expect(api.chooseFinal).toHaveBeenCalledWith('x', 'a', '자주 겪어서');
+  expect(await screen.findByRole('heading', { name: '기획서' })).toBeInTheDocument();
 });
 
 test('점수가 있으면 지워진다고 묻고, 확인해야 바꾼다', async () => {

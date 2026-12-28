@@ -343,7 +343,7 @@ function DecisionRecord({ d, refined, checks }: { d: Decision; refined?: Refinem
     <div className="decision">
       {d.reason && <p className="decision-reason">{d.reason}</p>}
       <p>
-        {d.count}개 후보 중 {d.rank}위 ({d.total}점)
+        {d.total === null ? '후보 하나를 점수 비교 없이 골랐어요' : `${d.count}개 후보 중 ${d.rank}위 (${d.total}점)`}
         {refined && ` · 처음 아이디어: ${refined.original.title} → ${how}`}
         {refined && refined.merged.length > 0 && ` (${refined.merged.map(m => m.title).join(', ')})`}
       </p>

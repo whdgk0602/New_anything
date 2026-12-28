@@ -137,12 +137,14 @@ export async function updateProject(
 }
 
 /** 후보를 통째로 바꾼다. 지우기와 넣기를 함께 묶으려면 호출하는 쪽에서 트랜잭션으로 감싼다. */
-export async function replaceCandidates(q: Queryable, projectId: string, drafts: CandidateDraft[]): Promise<Candidate[]> {
-  await q.query('DELETE FROM candidates WHERE project_id = $1', [projectId]);
+/** keep에 있는 후보는 내용과 조사 결과를 그대로 두고 맨 앞으로 옮긴다. 나머지는 새 후보로 바꾼다. */
+export async function replaceCandidates(q: Queryable, projectId: string, drafts: CandidateDraft[], keep: string[] = []): Promise<Candidate[]> {
+  await q.query('DELETE FROM candidates WHERE project_id = $1 AND NOT (id = ANY($2::text[]))', [projectId, keep]);
+  for (const [i, id] of keep.entries()) await q.query('UPDATE candidates SET position = $1 WHERE id = $2', [i, id]);
   for (const [i, d] of drafts.entries()) {
     await q.query(
       'INSERT INTO candidates (id, project_id, position, title, problem, target, checks_json, twist, how) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
-      [randomUUID(), projectId, i, d.title, d.problem, d.target, json(d.checks ?? []), d.twist ?? null, d.how ?? null],
+      [randomUUID(), projectId, keep.length + i, d.title, d.problem, d.target, json(d.checks ?? []), d.twist ?? null, d.how ?? null],
     );
   }
   return listCandidates(q, projectId);

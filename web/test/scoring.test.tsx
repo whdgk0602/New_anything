@@ -132,7 +132,7 @@ describe('점수 매기기', () => {
   test('저장된 점수와 가중치를 채워서 보여준다', async () => {
     const s: CriterionScores = { feasibility: 2, differentiation: 5, interest: 1 };
     vi.mocked(api.getProject).mockResolvedValue({
-      ...baseView([cand('a', { scores: s })]),
+      ...baseView([cand('a', { scores: s }), cand('b', { scores: s })]),
       weights: { feasibility: 1, differentiation: 4, interest: 0, demand: 2 },
     });
     renderAt('/p/x/scoring');

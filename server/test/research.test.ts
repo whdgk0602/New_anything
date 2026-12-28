@@ -123,11 +123,22 @@ describe('POST /api/projects/:id/research', () => {
     return { ...t, id: p.id as string };
   }
 
-  test('관심 후보가 2개면 400', async () => {
-    const { agent, id } = await setup([], 2);
+  test('관심 후보가 없으면 400', async () => {
+    const { agent, id } = await setup([], 0);
     const res = await agent.post(`/api/projects/${id}/research`);
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ code: 'SELECT_3_TO_5', message: '관심 있는 후보를 3~5개 골라 주세요.' });
+    expect(res.body).toEqual({ code: 'SELECT_1_TO_5', message: '관심 있는 후보를 1~5개 골라 주세요.' });
+  });
+
+  test('하나만 골라도 조사하고, 점수 없이 최종으로 정할 수 있다. 둘 이상이면 점수가 있어야 한다', async () => {
+    const { agent, id } = await setup([researchReply([answer(1)]), researchReply([answer(2)])], 1);
+    const { body } = await agent.post(`/api/projects/${id}/research`).expect(200);
+    const [a, b] = body.candidates;
+    const done = await agent.post(`/api/projects/${id}/final`).send({ candidateId: a.id, reason: '바로 골랐다' }).expect(200);
+    expect(done.body).toMatchObject({ step: 'brief', finalCandidateId: a.id, decision: { reason: '바로 골랐다', count: 1, total: null, others: [] } });
+    await agent.post(`/api/projects/${id}/final`).send({ candidateId: b.id }).expect(400);
+    await agent.patch(`/api/candidates/${b.id}`).send({ interested: true }).expect(200);
+    await agent.post(`/api/projects/${id}/final`).send({ candidateId: a.id }).expect(400);
   });
 
   test('관심 후보가 6개면 400', async () => {

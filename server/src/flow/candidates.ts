@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ChosenReason, Profile } from '@idea/shared';
 import type { LlmClient } from '../llm/client';
 import { filledAnswers } from './reasons';
+import { dropForeign } from './text';
 
 const MAX_TEXT = 1000;
 const text = z.string().trim().max(MAX_TEXT, `답변은 ${MAX_TEXT}자 이내로 적어 주세요.`);
@@ -44,6 +45,7 @@ const SYSTEM_PROMPT = `너는 뻔한 아이디어를 싫어하는 서비스 기�
 - 겉의 불편이 아니라 이유 자체를 없앤다. 그 이유가 사라지는 장면이 떠올라야 한다.
 - reason은 사용자가 직접 고른 것이라 그대로 믿는다. 비어 있으면 answer 밑에 있을 만한 이유를 스스로 하나 정하고 시작한다.
 - 항목의 slots 하나마다 후보를 하나씩, 순서대로 만든다. slot의 angle이 그 후보가 이유를 없애는 방법이고, field에서 같은 이유를 이미 해결한 규칙을 하나 빌려온다. 후보끼리 사용자가 하는 일과 화면이 분명히 달라야 하고, 말만 바꾼 후보를 만들지 않는다. 먼저 from에 "분야: 그 규칙과 그것이 통하는 까닭"을 쓰고, 그 규칙을 이 상황에 옮긴다. 이름이나 겉모습만 흉내 내면 안 된다.
+- avoid는 이미 보여 준 후보의 제목이다. 이것과 하는 일이 비슷한 후보를 만들지 않는다.
 - 게시판, 매칭, 기록 공유, 단순 알림, 현황판, 목록 만들기는 금지다. 서로 다른 항목을 억지로 섞지 않는다.
 - 조건(기간 periodWeeks, 한 사람의 주당 시간 hoursPerWeek, 인원 teamSize, 예산 budgetKrw, 기술 skills와 skillLevel) 안에서 핵심 기능 하나로 만들 수 있어야 한다. 실제 돈이나 쿠폰 지급, 제휴, 센서, 구할 수 없는 데이터에 기대지 않는다.
 - 가입자가 많이 모여야 쓸모가 생기는 서비스는 금지다. 혼자나 이미 아는 한 팀만 써도 첫날부터 쓸모가 있어야 한다. 사용자를 벌주거나 지금보다 더 번거롭게 만들지 않는다.
@@ -71,6 +73,12 @@ export function dropRepeats<T extends { title: string }>(drafts: T[]): T[] {
   return kept.length >= 3 ? kept : drafts;
 }
 
+/** 이미 보여 준 후보와 비슷한 것을 뺀다. 새로 볼 것이 3개보다 적으면 남겨 둔 후보와만 겹치지 않게 한다. */
+function dropSeen<T extends { title: string }>(drafts: T[], seen: string[], kept: string[]): T[] {
+  const without = (titles: string[]) => drafts.filter(d => !titles.some(t => similarity(t, d.title) >= SAME_TITLE));
+  return [without(seen), without(kept)].find(left => left.length >= 3) ?? drafts;
+}
+
 /** 뻔한 제목을 뺀다. 남는 것이 5개보다 적으면 고를 거리가 없으므로 뺀 것에서 앞에서부터 채운다. */
 export function dropCliches<T extends { title: string }>(drafts: T[]): T[] {
   const fresh = drafts.filter(d => !CLICHE.test(d.title));
@@ -92,17 +100,27 @@ const SLOTS: Slot[] = [
 ];
 
 type Ask = { answer: string; reason: string; slots: Slot[] }[];
+/** 하루에 쓸 수 있는 횟수가 적어, 이유를 많이 골라도 이보다 많이 부르지 않는다. */
+const MAX_ASKS = 3;
+const PER_ASK = 4;
 /**
  * 고른 이유마다 후보 4개를 따로 묻는다. 이유가 하나뿐이면 관점을 나눠 두 번 묻는다.
- * 이유를 고르지 않았으면 답변 전체를 한 번에 묻는다.
+ * 이유가 4~5개면 둘씩 묶어 2개씩 묻고, 고르지 않았으면 답변 전체를 한 번에 묻는다.
+ * shift는 다시 받을 때 관점과 분야의 짝을 바꿔, 같은 이유에서도 다른 후보가 나오게 한다.
  */
-function planAsks(answers: string[], chosen: ChosenReason[]): Ask[] {
+function planAsks(answers: string[], chosen: ChosenReason[], shift: number): Ask[] {
+  const slot = (n: number): Slot => ({ angle: SLOTS[n % SLOTS.length].angle, field: SLOTS[(n + shift) % SLOTS.length].field });
   if (chosen.length === 0) {
     const per = Math.max(2, Math.ceil(6 / answers.length));
-    return [answers.map((answer, i) => ({ answer, reason: '', slots: Array.from({ length: per }, (_, k) => SLOTS[(i * per + k) % SLOTS.length]) }))];
+    return [answers.map((answer, i) => ({ answer, reason: '', slots: Array.from({ length: per }, (_, k) => slot(i * per + k)) }))];
   }
-  const groups = chosen.length === 1 ? [chosen[0], chosen[0]] : chosen;
-  return groups.map((c, i) => [{ ...c, slots: Array.from({ length: 4 }, (_, k) => SLOTS[(i * 4 + k) % SLOTS.length]) }]);
+  const items = chosen.length === 1 ? [chosen[0], chosen[0]] : chosen;
+  const groups: ChosenReason[][] = Array.from({ length: Math.min(items.length, MAX_ASKS) }, () => []);
+  items.forEach((c, i) => groups[i % groups.length].push(c));
+  return groups.map((group, g) => {
+    const per = PER_ASK / group.length;
+    return group.map((c, i) => ({ ...c, slots: Array.from({ length: per }, (_, k) => slot(g * PER_ASK + i * per + k)) }));
+  });
 }
 
 /** 여러 묶음에서 하나씩 번갈아 꺼낸다. 앞쪽만 보고 골라도 한 이유에 쏠리지 않는다. */
@@ -112,17 +130,19 @@ const interleave = <T>(groups: T[][]): T[] =>
 /**
  * 사용자가 고른 이유마다 따로, 동시에 묻는다. 한 번에 여러 이유를 맡기면 후보가 얕아졌다(2026-12-27 비교).
  * 하나가 실패해도 나머지로 후보를 준다.
+ * shown은 이미 보여 준 후보(다시 받을 때), kept는 그중 사용자가 골라 남겨 둘 후보의 제목이다.
  */
-export async function generateCandidates(profile: Profile, chosen: ChosenReason[], llm: LlmClient): Promise<CandidateDraft[]> {
-  const asks = planAsks(filledAnswers(profile), chosen);
+export async function generateCandidates(profile: Profile, chosen: ChosenReason[], llm: LlmClient, { shown = [], kept = [] }: { shown?: string[]; kept?: string[] } = {}): Promise<CandidateDraft[]> {
+  const asks = planAsks(filledAnswers(profile), chosen, shown.length > 0 ? 1 + Math.floor(Math.random() * (SLOTS.length - 1)) : 0);
   const settled = await Promise.allSettled(asks.map(items => llm.completeJson({
     system: SYSTEM_PROMPT,
-    user: JSON.stringify({ items, experience: profile.experience, constraints: profile.constraints }),
+    user: JSON.stringify({ items, ...(shown.length > 0 && { avoid: shown }), experience: profile.experience, constraints: profile.constraints }),
     schema: draftsSchema,
   })));
   const groups = settled.flatMap(r => (r.status === 'fulfilled' ? [r.value.candidates] : []));
   if (groups.length === 0) throw (settled[0] as PromiseRejectedResult).reason;
-  return dropCliches(dropRepeats(interleave(groups))).slice(0, MAX_CANDIDATES).map(({ title, problem, target, how, twist, checks = [] }) => ({
+  const fresh = dropSeen(dropRepeats(dropForeign(interleave(groups), 3)), shown, kept);
+  return dropCliches(fresh).slice(0, Math.max(3, MAX_CANDIDATES - kept.length)).map(({ title, problem, target, how, twist, checks = [] }) => ({
     title, problem, target, how: how || null, twist: twist || null, checks: checks.filter(Boolean).slice(0, MAX_CHECKS),
   }));
 }

@@ -100,7 +100,8 @@ export type Decision = {
   reason: string;
   rank: number;
   count: number;
-  total: number;
+  /** 후보가 하나라 점수로 비교하지 않았으면 null */
+  total: number | null;
   others: { title: string; total: number; weakest: { key: WeightKey; score: number } | null }[];
 };
 

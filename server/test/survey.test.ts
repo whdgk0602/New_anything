@@ -140,9 +140,10 @@ describe('응답 링크 API', () => {
     expect((await request(app).get(`/api/surveys/${surveyId}`)).body.closed).toBe(true);
   });
 
-  test('후보를 다시 받으면 옛 후보로 만든 링크와 응답은 없어진다', async () => {
+  test('링크에 있던 후보를 빼고 다시 받으면 링크와 응답은 없어진다', async () => {
     const { app, agent, id, ids, surveyId, db } = await withSurvey({ moreLlm: [{ candidates: drafts }] });
     await respond(app, surveyId, { answers: { [ids[0]]: yes, [ids[1]]: yes, [ids[2]]: yes } }).expect(201);
+    await agent.patch(`/api/candidates/${ids[0]}`).send({ interested: false }).expect(200);
     const res = await agent.post(`/api/projects/${id}/candidates/generate`).expect(200);
     expect(res.body.survey).toBeNull();
     await request(app).get(`/api/surveys/${surveyId}`).expect(404);

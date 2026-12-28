@@ -35,18 +35,16 @@ describe('후보 고르기', () => {
     expect(screen.getByText('대상1')).toBeInTheDocument();
   });
 
-  test('3~5개일 때만 찾기 버튼이 켜진다', async () => {
+  test('1~5개일 때만 찾기 버튼이 켜진다', async () => {
     serverWith(six());
     const { user } = renderAt('/p/x/candidates');
     const button = await screen.findByRole('button', { name: '비슷한 서비스 찾기' });
-    for (const n of [1, 2]) await user.click(screen.getByRole('checkbox', { name: `후보${n}` }));
-    expect(await screen.findByText('2개 선택 (3~5개)')).toBeInTheDocument();
     expect(button).toBeDisabled();
-    await user.click(screen.getByRole('checkbox', { name: '후보3' }));
-    expect(await screen.findByText('3개 선택 (3~5개)')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: '후보1' }));
+    expect(await screen.findByText('1개 선택 (1~5개)')).toBeInTheDocument();
     expect(button).toBeEnabled();
-    for (const n of [4, 5, 6]) await user.click(screen.getByRole('checkbox', { name: `후보${n}` }));
-    expect(await screen.findByText('6개 선택 (3~5개)')).toBeInTheDocument();
+    for (const n of [2, 3, 4, 5, 6]) await user.click(screen.getByRole('checkbox', { name: `후보${n}` }));
+    expect(await screen.findByText('6개 선택 (1~5개)')).toBeInTheDocument();
     expect(button).toBeDisabled();
     expect(api.setInterested).toHaveBeenCalledWith('c1', true);
   });
@@ -84,11 +82,25 @@ describe('후보 고르기', () => {
     const { user } = renderAt('/p/x/candidates');
     await user.click(await screen.findByRole('button', { name: '후보 다시 받기' }));
     const confirm = screen.getByRole('group', { name: '후보 다시 받기 확인' });
-    expect(confirm).toHaveTextContent('지금 후보와 고른 표시, 조사 결과가 모두 새 후보로 바뀌어요.');
+    expect(confirm).toHaveTextContent('지금 후보가 모두 새 후보로 바뀌어요.');
     expect(api.generateCandidates).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole('button', { name: '새 후보 받기' }));
     expect(await screen.findByText('새 후보')).toBeInTheDocument();
     expect(screen.queryByText('후보1')).not.toBeInTheDocument();
+  });
+
+  test('고른 후보가 있으면 나머지만 바뀐다고 알린다. 남길 응답과 기획서는 사라진다고 하지 않는다', async () => {
+    serverWith([cand(1, { interested: true }), cand(2)]);
+    const base = await api.getProject('x');
+    vi.mocked(api.getProject).mockResolvedValue({
+      ...base, finalCandidateId: 'c1', brief: {} as never,
+      survey: { id: 's1', closed: false, candidateIds: ['c1'], respondents: 5, results: {}, comments: [] },
+    });
+    const { user } = renderAt('/p/x/candidates');
+    await user.click(await screen.findByRole('button', { name: '나머지만 다시 받기' }));
+    const box = screen.getByRole('group', { name: '후보 다시 받기 확인' });
+    expect(box).toHaveTextContent('고른 후보 1개와 조사 결과는 그대로 두고, 나머지만 새 후보로 바꿔요.');
+    expect(box).not.toHaveTextContent(/사라져요|지워져요/);
   });
 
   test('확인에서 취소하면 아무것도 바뀌지 않는다', async () => {
@@ -120,7 +132,7 @@ describe('후보 고르기', () => {
     const box = await screen.findByRole('checkbox', { name: '후보3' });
     await user.click(box);
     expect(box).toBeChecked();
-    expect(screen.getByText('1개 선택 (3~5개)')).toBeInTheDocument();
+    expect(screen.getByText('1개 선택 (1~5개)')).toBeInTheDocument();
   });
 
   test('저장에 실패하면 고른 표시를 되돌리고 알린다', async () => {

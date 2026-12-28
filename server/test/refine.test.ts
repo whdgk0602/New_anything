@@ -105,10 +105,9 @@ test('여러 번 다듬어도 처음 내용은 맨 처음 것이다', async () =
   expect(c.refinement!.original.title).toBe('후보1');
 });
 
-test('고른 후보가 2개면 합칠 수 없고, 자기 자신이나 고르지 않은 후보와도 합칠 수 없다', async () => {
+test('고른 후보가 2개여도 합칠 수 있고, 자기 자신이나 고르지 않은 후보와도 합칠 수 없다', async () => {
   const two = await setup([three], 2);
-  const few = await two.post(`/candidates/${two.ids[0]}/variants`, { kind: 'merge', withId: two.ids[1] });
-  expect([few.status, few.body.code]).toEqual([400, 'TOO_FEW_TO_MERGE']);
+  await two.post(`/candidates/${two.ids[0]}/variants`, { kind: 'merge', withId: two.ids[1] }).expect(200);
   const { post, ids, llm } = await setup([three]);
   for (const withId of [ids[0], ids[4], undefined]) {
     const res = await post(`/candidates/${ids[0]}/variants`, { kind: 'merge', withId });

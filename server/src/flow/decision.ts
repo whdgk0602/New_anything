@@ -18,6 +18,8 @@ export function makeDecision(project: ProjectView, finalId: string, reason: stri
       ? [{ id: c.id, title: c.title, scores: c.scores, demand: project.survey?.results[c.id]?.score ?? null }]
       : [],
   );
+  // 고른 후보가 하나면 비교한 것이 없으므로 순위와 점수를 남기지 않는다
+  if (scored.length <= 1) return { reason, rank: 1, count: 1, total: null, others: [] };
   const ranking = rankCandidates(scored, project.weights);
   const rank = ranking.findIndex(r => r.id === finalId) + 1;
   const { total } = ranking[rank - 1];

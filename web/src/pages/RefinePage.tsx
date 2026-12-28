@@ -5,11 +5,9 @@ import { applyVariant, createVariants, getProject, undoRefine } from '../api';
 import { ConfirmBox } from '../components/ConfirmBox';
 import { Empty } from '../components/Empty';
 import { ErrorBox } from '../components/ErrorBox';
+import { SinglePick } from '../components/SinglePick';
 import { SurveyPanel } from '../components/SurveyPanel';
 import { Spinner, Working } from '../components/Working';
-
-/** 합친 뒤에도 비교할 후보가 2개는 남아야 한다. */
-const MIN_TO_MERGE = 3;
 
 export function RefinePage() {
   const { id = '' } = useParams();
@@ -59,7 +57,9 @@ export function RefinePage() {
             ))}
           </div>
           <SurveyPanel view={view} onChange={setView} disabled={busyId !== null} />
-          <Link className="btn btn-primary btn-wide btn-lg" to={`/p/${id}/scoring`}>점수 매기러 가기</Link>
+          {rows.length === 1
+            ? <SinglePick key={rows[0].id} view={view} disabled={busyId !== null} />
+            : <Link className="btn btn-primary btn-wide btn-lg" to={`/p/${id}/scoring`}>점수 매기러 가기</Link>}
         </>
       )}
     </section>
@@ -86,7 +86,7 @@ function RefineCard(props: {
   const busy = busyId !== null;
   const locked = view.survey !== null;
   const competitors = c.research!.competitors;
-  const canMerge = others.length + 1 >= MIN_TO_MERGE;
+  const canMerge = others.length > 0;
   const partnerId = others.some(o => o.id === partner) ? partner : null;
   const losesWork = c.scores !== null || view.finalCandidateId !== null || view.brief !== null;
 
@@ -168,7 +168,7 @@ function RefineCard(props: {
                 </label>
               ))}
             </div>
-            {!canMerge && <p className="small sub">합치기는 고른 후보가 3개 이상일 때 할 수 있어요.</p>}
+            {!canMerge && <p className="small sub">합치기는 고른 후보가 2개 이상일 때 할 수 있어요.</p>}
           </fieldset>
 
           {kind && (

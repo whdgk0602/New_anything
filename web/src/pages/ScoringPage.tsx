@@ -5,6 +5,7 @@ import { chooseFinal, generateBrief, getProject, saveScores, type Ranking } from
 import { ConfirmBox } from '../components/ConfirmBox';
 import { Empty } from '../components/Empty';
 import { ErrorBox } from '../components/ErrorBox';
+import { SinglePick } from '../components/SinglePick';
 import { SurveyPanel } from '../components/SurveyPanel';
 import { Spinner, Working } from '../components/Working';
 
@@ -67,6 +68,15 @@ export function ScoringPage() {
         <Empty message="먼저 관심 후보의 비슷한 서비스를 찾아 주세요.">
           <Link className="btn btn-primary btn-small" to={`/p/${id}/candidates`}>후보 고르러 가기</Link>
         </Empty>
+      </section>
+    );
+  }
+
+  if (rows.length === 1) {
+    return (
+      <section className="stack medium">
+        <h1>점수 매기기</h1>
+        <SinglePick view={view} />
       </section>
     );
   }

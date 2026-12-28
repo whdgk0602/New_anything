@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import type { ProjectView } from '@idea/shared';
 
 /**
  * 지워지는 것이 있을 때 화면 안에서 한 번 더 묻는다(브라우저 확인 창 대신).
@@ -21,10 +22,15 @@ export function ConfirmBox(props: { label: string; confirmText: string; onConfir
 }
 
 /** 후보를 새로 받으면 사라지는 것. 후보 화면과 질문 화면에서 같은 문구를 쓴다. */
-export function RegenerateWarning({ respondents, hasBrief }: { respondents: number; hasBrief: boolean }) {
+export function RegenerateWarning({ view }: { view: ProjectView }) {
+  const picked = new Set(view.candidates.filter(c => c.interested).map(c => c.id));
+  const respondents = view.survey?.candidateIds.every(id => picked.has(id)) ? 0 : (view.survey?.respondents ?? 0);
+  const hasBrief = view.brief !== null && !picked.has(view.finalCandidateId ?? '');
   return (
     <>
-      지금 후보와 고른 표시, 조사 결과가 모두 새 후보로 바뀌어요.
+      {picked.size > 0
+        ? `고른 후보 ${picked.size}개와 조사 결과는 그대로 두고, 나머지만 새 후보로 바꿔요.`
+        : '지금 후보가 모두 새 후보로 바뀌어요. 남기고 싶은 후보는 먼저 골라 두세요.'}
       {respondents > 0 && <> 모은 응답 {respondents}명도 함께 사라져요.</>}
       {hasBrief && <> 만들어 둔 기획서도 지워져요.</>}
     </>
